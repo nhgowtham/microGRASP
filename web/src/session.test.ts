@@ -216,3 +216,13 @@ describe("resetting the camera", () => {
     expect(session.view.camera.distanceRel).toBeCloseTo(3, 6);
   });
 });
+
+describe("the snapshot key", () => {
+  it("emits the same snapshot Command as a thumbs-up, and changes nothing in the view", () => {
+    const session = createSession();
+    const before = structuredClone(session.view);
+
+    expect(session.handleKey({ key: "s" })).toEqual([{ type: "snapshot" }]);
+    expect(session.view).toEqual(before);
+  });
+});

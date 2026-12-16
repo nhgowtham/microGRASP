@@ -3,8 +3,8 @@
  * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
- * while a fist is held, resets the camera on a double fist, and in Navigate Mode orbits, spins
- * and zooms the camera with open hands.
+ * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
+ * the S key, and in Navigate Mode orbits, spins and zooms the camera with open hands.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
@@ -49,7 +49,9 @@ export type Command =
   | { type: "setSlicePlane"; plane: SlicePlane | null }
   /** Hold the view as it is while a fist is held, and let it go again. */
   | { type: "freeze" }
-  | { type: "unfreeze" };
+  | { type: "unfreeze" }
+  /** Save a picture of the view as it is; changes no view state. */
+  | { type: "snapshot" };
 
 /** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
 export type Mode = "navigate" | "pick" | "slice";
@@ -96,8 +98,9 @@ export interface Session {
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
    * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
-   * unfreeze when the last held fist is released; and, in Navigate while not frozen, orbit,
-   * spin and zoom as the open hands move (see navigate.ts).
+   * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
+   * for the dwell time (in any Mode; holding it longer takes no more); and, in Navigate while
+   * not frozen, orbit, spin and zoom as the open hands move (see navigate.ts).
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -125,6 +128,7 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
   c: { type: "nextColourMode" },
   ArrowRight: { type: "nextMicrostructure" },
   ArrowLeft: { type: "previousMicrostructure" },
+  s: { type: "snapshot" },
 };
 
 /**
@@ -164,6 +168,7 @@ export function createSession(): Session {
   let dragFromPx: { xPx: number; yPx: number } | null = null;
   /** When the last fist that did not complete a double fist was made. */
   let lastFistMs = -Infinity;
+  let thumbsUpWasHeld = false;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -214,6 +219,8 @@ export function createSession(): Session {
         return;
       case "unfreeze":
         view.frozen = false;
+        return;
+      case "snapshot":
         return;
     }
   }
@@ -277,6 +284,11 @@ export function createSession(): Session {
       } else if (!fistHeld && view.frozen) {
         commands.push({ type: "unfreeze" });
       }
+      const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
+      if (thumbsUpHeld && !thumbsUpWasHeld) {
+        commands.push({ type: "snapshot" });
+      }
+      thumbsUpWasHeld = thumbsUpHeld;
       commands.forEach(apply);
       const navigating = view.mode === "navigate" && !view.frozen;
       const hands = navigating

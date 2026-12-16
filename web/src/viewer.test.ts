@@ -4,7 +4,7 @@
 // renderer is a fake that records what it was asked to draw.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BatchedMesh, Color, SRGBColorSpace, type Camera, type Object3D } from "three";
+import { BatchedMesh, Color, SRGBColorSpace, Scene, type Camera, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import { loadBundleFromFiles } from "./bundle";
 import { createSession } from "./session";
@@ -21,13 +21,51 @@ async function fixtureBundle() {
   return loadBundleFromFiles(files);
 }
 
-function recordingRenderer() {
+/** What a PNG read back from the fake renderer shows: its size and its background's opacity. */
+interface FakePng {
+  widthPx: number;
+  heightPx: number;
+  backgroundAlpha: number;
+}
+
+/**
+ * A renderer that records what it was asked to draw. Like a canvas, its drawing buffer is the
+ * CSS size times the pixel ratio, and a PNG read back holds the last frame drawn into it: here
+ * as a description of that frame rather than its pixels.
+ */
+function recordingRenderer(pixelRatio = 1) {
   const frames: { scene: Object3D; camera: Camera }[] = [];
+  let sizePx = { widthPx: 0, heightPx: 0 };
+  let ratio = pixelRatio;
+  let clearAlpha = 1;
+  let lastFrame: FakePng | null = null;
   const renderer: FrameRenderer = {
-    setSize: () => undefined,
-    render: (scene, camera) => frames.push({ scene, camera }),
+    setSize: (widthPx, heightPx) => {
+      sizePx = { widthPx, heightPx };
+    },
+    getPixelRatio: () => ratio,
+    setPixelRatio: (value) => {
+      ratio = value;
+    },
+    setClearAlpha: (alpha) => {
+      clearAlpha = alpha;
+    },
+    render: (scene, camera) => {
+      frames.push({ scene, camera });
+      // A scene background is drawn over the clear colour, so it is opaque.
+      lastFrame = {
+        widthPx: Math.floor(sizePx.widthPx * ratio),
+        heightPx: Math.floor(sizePx.heightPx * ratio),
+        backgroundAlpha: scene instanceof Scene && scene.background !== null ? 1 : clearAlpha,
+      };
+    },
+    toPng: () => Promise.resolve(new Blob([JSON.stringify(lastFrame)], { type: "image/png" })),
   };
-  return { renderer, frames };
+  return { renderer, frames, pixelRatio: () => ratio };
+}
+
+async function readFakePng(png: Blob): Promise<FakePng> {
+  return JSON.parse(await png.text()) as FakePng;
 }
 
 describe("the viewer", () => {
@@ -99,5 +137,24 @@ describe("the viewer", () => {
     createViewer(renderer).render(createSession().view, 800, 600);
 
     expect(frames).toHaveLength(1);
+  });
+
+  it("saves a snapshot as a PNG at the requested multiple of the screen's resolution", async () => {
+    const bundle = await fixtureBundle();
+    // A screen with 1.5 device pixels per CSS pixel, as the page sets it.
+    const { renderer, pixelRatio } = recordingRenderer(1.5);
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+
+    const png = await readFakePng(await viewer.snapshot(session.view, 800, 600, 3));
+
+    // The screen shows 1200 × 900 device pixels; three times that is 3600 × 2700.
+    expect(png.widthPx).toBe(3600);
+    expect(png.heightPx).toBe(2700);
+    expect(png.backgroundAlpha).toBe(0);
+    // The screen goes back to its own resolution.
+    expect(pixelRatio()).toBe(1.5);
   });
 });

@@ -70,6 +70,20 @@ describe("a Pose that is held", () => {
   });
 });
 
+describe("a held thumbs-up", () => {
+  it("takes exactly one snapshot, however long it is held", () => {
+    // pose-thumbs-up.json: open palm to 400 ms, thumbs-up held to 1000 ms, open palm after.
+    const steps = replayFixture("pose-thumbs-up.json");
+
+    const snapshots = steps.filter(({ commands }) => commands.some(({ type }) => type === "snapshot"));
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]?.commands.filter(({ type }) => type === "snapshot")).toHaveLength(1);
+    // It counts after the 150 ms dwell, not when the hand first shows it.
+    expect(snapshots[0]?.timeMs).toBeGreaterThanOrEqual(550);
+    expect(snapshots[0]?.timeMs).toBeLessThan(700);
+  });
+});
+
 describe("a hand passing briefly through a Pose", () => {
   it("does not trigger it: no Pose is ever held", () => {
     // passing-through-poses.json: a relaxed hand, which shows no Pose, passes through each of

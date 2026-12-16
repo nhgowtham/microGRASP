@@ -21,8 +21,16 @@ import type { ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
 export interface FrameRenderer {
+  /** Size in CSS pixels; the drawing buffer is this times the pixel ratio. */
   setSize(widthPx: number, heightPx: number): void;
+  /** Device pixels per CSS pixel in the drawing buffer. */
+  getPixelRatio(): number;
+  setPixelRatio(ratio: number): void;
+  /** Opacity of the background where nothing is drawn (0 is transparent). */
+  setClearAlpha(alpha: number): void;
   render(scene: Object3D, camera: Camera): void;
+  /** The frame last drawn, as a PNG; call it before anything else is drawn or resized. */
+  toPng(): Promise<Blob>;
 }
 
 export interface Viewer {
@@ -30,6 +38,11 @@ export interface Viewer {
   show(bundle: Bundle): void;
   /** Draw one frame of view on a canvas of the given size. */
   render(view: ViewState, widthPx: number, heightPx: number): void;
+  /**
+   * Draw view at scale times the screen's resolution, with a transparent background, and return
+   * it as a PNG; the screen then goes back to its own resolution.
+   */
+  snapshot(view: ViewState, widthPx: number, heightPx: number, scale: number): Promise<Blob>;
 }
 
 const FIELD_OF_VIEW_DEG = 35;
@@ -55,7 +68,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   let radiusUm = 1;
   let sizePx = { widthPx: 0, heightPx: 0 };
 
-  return {
+  const viewer: Viewer = {
     show(bundle) {
       if (grains !== null) {
         scene.remove(grains);
@@ -122,5 +135,18 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       camera.lookAt(centreUm);
       renderer.render(scene, camera);
     },
+
+    snapshot(view, widthPx, heightPx, scale) {
+      const screenPixelRatio = renderer.getPixelRatio();
+      renderer.setPixelRatio(screenPixelRatio * scale);
+      // The scene has no background, so with a transparent clear only the Grains are opaque.
+      renderer.setClearAlpha(0);
+      viewer.render(view, widthPx, heightPx);
+      // Read the frame before the screen's resolution is restored, which clears the buffer.
+      const png = renderer.toPng();
+      renderer.setPixelRatio(screenPixelRatio);
+      return png;
+    },
   };
+  return viewer;
 }
