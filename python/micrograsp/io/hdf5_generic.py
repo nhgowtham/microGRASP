@@ -83,6 +83,11 @@ def read_hdf5_generic(path: Path, mapping_path: Path) -> GrainMap:
         raise ValueError(f"{where}: phases has shape {grain_phases.shape}, expected (N,)")
 
     grain_ids = np.unique(ids)
+    if len(grain_ids) and grain_ids[0] < 0:
+        raise ValueError(
+            f"{where}: grain_ids holds negative grain ID {grain_ids[0]}; "
+            "use 0 for matrix, void or unindexed voxels"
+        )
     grain_ids = grain_ids[grain_ids > 0].astype(np.int32)
     # Per-Grain rows start at grain ID 1: row k describes grain ID k + 1.
     n_rows = min(len(orientations), len(grain_phases))

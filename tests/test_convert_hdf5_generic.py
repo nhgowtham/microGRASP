@@ -201,3 +201,13 @@ def test_grain_ids_without_a_row_of_orientations_are_refused(tmp_path: Path) -> 
 
     with pytest.raises(ValueError, match="grain ID 2"):
         convert(source, tmp_path / "bundle", mapping=mapping)
+
+
+def test_negative_grain_ids_are_refused(tmp_path: Path) -> None:
+    source, mapping = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
+    with h5py.File(source, "a") as f:
+        ids: Any = f["ids"]
+        ids[0, 0, 0] = -1
+
+    with pytest.raises(ValueError, match="negative grain ID -1"):
+        convert(source, tmp_path / "bundle", mapping=mapping)

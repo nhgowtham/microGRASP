@@ -28,8 +28,7 @@ grain_id[:, 0:4, 6:10] = 3
 grain_id[:, 4:8, 6:10] = 4
 grain_id[0, 0:2, 0:2] = 0  # a void pocket in one corner
 
-# damask.Rotation.from_Euler_angles([0.5, 1.0, 1.5]).quaternion has vector part
-# (0.42073549, -0.22984885, 0.73846026); P = +1 flips the vector part's sign.
+# orix 0.15.0: Orientation.from_euler([0.5, 1.0, 1.5]).data (P = +1).
 q_p_plus_1 = np.array([0.47415988, -0.42073549, 0.22984885, -0.73846026])
 orientation = np.array([[1.0, 0, 0, 0], q_p_plus_1, -q_p_plus_1, q_p_plus_1])
 phase = np.array([1, 1, 1, 2], np.int32)
