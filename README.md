@@ -93,5 +93,5 @@ desktop\build-windows.ps1
 It writes `build\desktop\microGRASP-<version>-windows-x64-setup.exe`, which installs for the
 current user (no admin) with a Start menu entry; the `Windows` workflow builds the same installer
 in CI. The window needs the Microsoft Edge WebView2 Runtime, which comes with Windows 10 and 11
-(the app says where to get it if it is missing), and asks once per start for the webcam. The
+(the app says where to get it if it is missing). WebView2 asks before giving the page the webcam. The
 installed app has no console, so for the command line use `uv run micrograsp` from a checkout.

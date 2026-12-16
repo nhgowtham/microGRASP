@@ -4,6 +4,7 @@ The window itself (pywebview, Qt WebEngine) is the GUI boundary, so a fake windo
 it: it acts as the page would, fetching the web app and posting a dropped raw file to the helper.
 """
 
+import importlib.util
 import json
 import os
 import socket
@@ -217,11 +218,14 @@ def test_on_windows_without_webview2_the_window_says_what_to_install(
     assert webview.calls == []
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the test environment has no Qt on Linux only")
+@pytest.mark.skipif(
+    sys.platform == "win32" or importlib.util.find_spec("PyQt6") is not None,
+    reason="needs Linux without the desktop extra, or the real window would open",
+)
 def test_the_desktop_command_says_what_to_install_when_the_window_cannot_open(
     tmp_path: Path,
 ) -> None:
-    # The test environment has pywebview but not Qt WebEngine (the desktop extra).
+    # pywebview is installed (a dev dependency) but Qt WebEngine (the desktop extra) is not.
     command = Path(sys.executable).parent / "micrograsp"
     with socket.socket() as probe:
         try:
