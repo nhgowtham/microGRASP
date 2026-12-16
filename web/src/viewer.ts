@@ -8,7 +8,6 @@
  */
 import {
   AmbientLight,
-  BackSide,
   BatchedMesh,
   BufferAttribute,
   BufferGeometry,
@@ -16,7 +15,10 @@ import {
   DataTexture,
   DirectionalLight,
   DoubleSide,
+  EdgesGeometry,
   Group,
+  LineBasicMaterial,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -75,11 +77,11 @@ const SELECTED_LIGHTEN = 0.55;
 const CURSOR_RADIUS_REL = 0.04;
 const WHITE = new Color(1, 1, 1);
 /**
- * How far a neighbour's outline stands out from its surface, as a fraction of the
- * Microstructure's bounding-sphere radius. The outline is the Grain's surface drawn from the
- * inside (back faces only), enlarged about its centroid, so only a rim around it shows.
+ * A neighbour's outline is the edges of its surface where it folds by more than this: where it
+ * meets the Microstructure's faces and the Grains around it. Lines, not an enlarged shell, since
+ * Grains fill space and a shell would hide inside the Grains around it.
  */
-const OUTLINE_WIDTH_REL = 0.012;
+const OUTLINE_CREASE_DEG = 40;
 const OUTLINE_COLOUR = 0xffffff;
 
 export function createViewer(renderer: FrameRenderer): Viewer {
@@ -105,12 +107,21 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   const outlines = new Group();
   outlines.name = "neighbour-outlines";
   scene.add(outlines);
-  const outlineMaterial = new MeshBasicMaterial({ color: OUTLINE_COLOUR, side: BackSide });
+  const outlineMaterial = new LineBasicMaterial({ color: OUTLINE_COLOUR });
   let outlinedFor: number | null = null;
+  /** Each Grain's outline edges, made the first time it is outlined; dropped with the Bundle. */
+  const outlineEdges = new Map<number, EdgesGeometry>();
 
   let grains: BatchedMesh | null = null;
   let bundleShown: Bundle | null = null;
-  const grainMaterial = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
+  // Pushed back a little, so the outlines drawn on the Grains' surfaces are not hidden by them.
+  const grainMaterial = new MeshStandardMaterial({
+    roughness: 0.6,
+    metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
   // Grains on the side the Slice plane's normal points to are cut away.
   const clippingPlane = new Plane();
   // Unlit, so the Cap shows the legend's colours exactly, like an EBSD map.
@@ -166,18 +177,15 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     outlinedFor = selected;
     const grain = selected === null ? undefined : bundleShown?.grains.find(({ id }) => id === selected);
     for (const neighbourId of grain?.neighbours ?? []) {
-      const neighbour = bundleShown?.grains.find(({ id }) => id === neighbourId);
       const geometry = bundleShown?.meshes.get(neighbourId);
-      if (neighbour === undefined || geometry === undefined) {
+      if (geometry === undefined) {
         continue;
       }
-      const outline = new Mesh(geometry, outlineMaterial);
+      const edges = outlineEdges.get(neighbourId) ?? new EdgesGeometry(geometry, OUTLINE_CREASE_DEG);
+      outlineEdges.set(neighbourId, edges);
+      const outline = new LineSegments(edges, outlineMaterial);
       outline.name = "neighbour-outline";
       outline.userData.grainId = neighbourId;
-      // Enlarge about the centroid: p' = c + s (p - c), so position = c (1 - s).
-      const scale = 1 + (OUTLINE_WIDTH_REL * radiusUm) / Math.max(neighbour.equivalentDiameterUm / 2, 1e-6);
-      outline.scale.setScalar(scale);
-      outline.position.fromArray(neighbour.centroidUm).multiplyScalar(1 - scale);
       outlines.add(outline);
     }
   }
@@ -273,6 +281,8 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       bundleShown = bundle;
       shownCap = null;
       scene.add(grains);
+      outlineEdges.forEach((edges) => edges.dispose());
+      outlineEdges.clear();
       outlineNeighbours(null);
     },
 

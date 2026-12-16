@@ -46,6 +46,45 @@ describe("the IPF key point of an orientation", () => {
     }
   });
 
+  it("is where orix puts it for every Laue group", () => {
+    // One orientation's sample Y on each key, from orix as above.
+    const quaternion: [number, number, number, number] = [
+      0.6100061839757498, -0.7638575467969289, 0.12496471778007319, -0.16969950802187994,
+    ];
+    const expected: [string, number, number][] = [
+      ["-1", 0.39469557964921387, 0.5594210697451076],
+      ["2/m", 0.6053044203507861, 0.8811578605097848],
+      ["mmm", 0.21060884070157226, 0.8811578605097848],
+      ["4/m", 0.21060884070157226, 0.8811578605097848],
+      ["4/mmm", 0.21060884070157226, 0.8344179314841594],
+      ["-3", 0.3349227390081106, 0.7600865402964819],
+      ["-3m", 0.21060884070157226, 0.6188421394902152],
+      ["6/m", 0.21060884070157226, 0.8637956812649983],
+      ["6/mmm", 0.21060884070157226, 0.7623157210195696],
+      ["m-3", 0.5084547195774105, 0.7130896950612873],
+      ["m-3m", 0.5084547195774105, 0.6742973887579294],
+    ];
+
+    for (const [laueGroup, xRel, yRel] of expected) {
+      const point = ipfKeyPoint(quaternion, laueGroup, "y");
+      expect(point?.xRel, laueGroup).toBeCloseTo(xRel, 6);
+      expect(point?.yRel, laueGroup).toBeCloseTo(yRel, 6);
+    }
+  });
+
+  it("takes the equivalent inside the sector where orix's nearest-centre rule lands just outside (m-3)", () => {
+    // orix gives (0.693, 0.202, 0.692) for this sample Z, 0.0014 beyond the sector's x <= z edge;
+    // the equivalent inside it is (0.202, 0.692, 0.693).
+    const point = ipfKeyPoint(
+      [0.7921439077382387, -0.2860592447104241, 0.26878823334694124, 0.4673660487916561],
+      "m-3",
+      "z",
+    );
+
+    expect(point?.xRel).toBeCloseTo(0.28794901736939044, 6);
+    expect(point?.yRel).toBeCloseTo(0.013561508414549308, 6);
+  });
+
   it("puts a cube orientation's sample Z at the [001] corner of the cubic key", () => {
     const point = ipfKeyPoint([1, 0, 0, 0], "m-3m", "z");
 

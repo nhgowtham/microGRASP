@@ -9,6 +9,8 @@ import {
   BufferGeometry,
   Color,
   DataTexture,
+  LineBasicMaterial,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
   SRGBColorSpace,
@@ -357,6 +359,46 @@ describe("neighbour outlines in the viewer", () => {
     session.run({ type: "selectGrain", grainId: null });
     viewer.render(session.view, 800, 600);
     expect(outlined(frames)).toEqual([]);
+  });
+
+  it("draws each neighbour's outline along the edges of its surface, cut by the Slice plane", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    session.run({ type: "selectGrain", grainId: 1 });
+    viewer.render(session.view, 800, 600);
+    const outlines = (): LineSegments[] => {
+      const found: LineSegments[] = [];
+      frames.at(-1)?.scene.traverseVisible((object) => {
+        if (object.name === "neighbour-outline" && object instanceof LineSegments) {
+          found.push(object);
+        }
+      });
+      return found;
+    };
+
+    // Lines, which show on the Microstructure's outside where a solid shell would hide inside
+    // the Grains around it; every vertex of them is a vertex of the neighbour's own surface.
+    expect(outlines()).toHaveLength(6);
+    for (const outline of outlines()) {
+      const surface = bundle.meshes.get(outline.userData.grainId as number)?.getAttribute("position");
+      const onSurface = new Set<string>();
+      for (let i = 0; i < (surface?.count ?? 0); i += 1) {
+        onSurface.add([surface?.getX(i), surface?.getY(i), surface?.getZ(i)].join());
+      }
+      const line = outline.geometry.getAttribute("position");
+      expect(line.count).toBeGreaterThan(0);
+      expect(onSurface.has([line.getX(0), line.getY(0), line.getZ(0)].join())).toBe(true);
+    }
+
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0 } });
+    viewer.render(session.view, 800, 600);
+    for (const outline of outlines()) {
+      const material = outline.material as LineBasicMaterial;
+      expect(material.clippingPlanes).toHaveLength(1);
+    }
   });
 
   it("keeps picking the Grains, not their outlines, and drops the outlines with the Bundle", async () => {
