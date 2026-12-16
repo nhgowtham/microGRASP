@@ -9,7 +9,7 @@
  */
 import { beyondDeadZone, imagePoint } from "./hand-motion";
 import type { NavigatingHand } from "./navigate";
-import type { Command } from "./session";
+import type { Command } from "./commands";
 
 /** Spreading the wrists one image height further apart adds this much to the Explode amount. */
 const EXPLODE_PER_IMAGE_HEIGHT = 4;

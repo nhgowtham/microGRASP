@@ -41,7 +41,8 @@ import {
 } from "three";
 import type { Bundle, ColourMode, Grain } from "./bundle";
 import { capImage, grainIdAt } from "./cap";
-import type { SlicePlane, ViewPoint, ViewState } from "./session";
+import type { SlicePlane } from "./commands";
+import type { ViewPoint, ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
 export interface FrameRenderer {

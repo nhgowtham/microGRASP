@@ -15,7 +15,7 @@
  */
 import { handTurnRad, imagePoint, wrapped } from "./hand-motion";
 import type { NavigatingHand } from "./navigate";
-import type { Command, SlicePlane } from "./session";
+import type { Command, SlicePlane } from "./commands";
 
 export interface Slicer {
   /**

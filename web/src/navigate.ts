@@ -16,7 +16,7 @@
 import { beyondDeadZone, handTurnRad, imagePoint, wrapped } from "./hand-motion";
 import type { TrackedHand } from "./hands";
 import type { Pose } from "./poses";
-import type { Command } from "./session";
+import type { Command } from "./commands";
 
 /** A Presenter hand of one frame: its smoothed landmarks, its held Pose and its tracking id. */
 export interface NavigatingHand {

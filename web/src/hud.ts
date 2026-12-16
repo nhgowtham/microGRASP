@@ -10,7 +10,7 @@ import type { Bundle, ColourMode, Grain } from "./bundle";
 import type { Hands } from "./hands";
 import { ipfKeyPoint, ipfKeyUrl, type SampleAxis } from "./ipf";
 import { createHandOverlay } from "./overlay";
-import type { Mode } from "./session";
+import type { Mode } from "./commands";
 import { strings } from "./strings";
 
 export interface Hud {

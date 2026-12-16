@@ -4,7 +4,7 @@
  * viewer draws the image on a quad on the plane.
  */
 import type { Bundle, ColourMode } from "./bundle";
-import type { SlicePlane } from "./session";
+import type { SlicePlane } from "./commands";
 
 type Vec3 = [number, number, number];
 
