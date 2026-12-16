@@ -2,8 +2,9 @@
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
  * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
- * of each hand frame from the tracker and the Pose each of them holds, and freezes the view
- * while a fist is held.
+ * of each hand frame from the tracker and the Pose each of them holds, freezes the view
+ * while a fist is held, resets the camera on a double fist, and in Navigate Mode orbits, spins
+ * and zooms the camera with open hands.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
@@ -33,6 +34,8 @@ export type Command =
   | { type: "orbit"; deltaAzimuthRad: number; deltaPolarRad: number }
   /** Multiply the camera distance by factor (> 1 moves away). */
   | { type: "zoom"; factor: number }
+  /** Ease the camera back to the isometric view, the short way round. */
+  | { type: "resetCamera" }
   | { type: "nextColourMode" }
   /** Move to the next or previous Microstructure in the Gallery. */
   | { type: "nextMicrostructure" }
@@ -92,7 +95,9 @@ export interface Session {
   /**
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
-   * time, unfreeze when the last held fist is released.
+   * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
+   * unfreeze when the last held fist is released; and, in Navigate while not frozen, orbit,
+   * spin and zoom as the open hands move (see navigate.ts).
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -107,6 +112,8 @@ const MIN_DISTANCE_REL = 1.2;
 const MAX_DISTANCE_REL = 20;
 // Time constant of the exponential easing towards the camera goal.
 const DAMPING_TIME_S = 0.1;
+/** A fist made within this time of the last fist made is a double fist: it resets the camera. */
+const DOUBLE_FIST_WINDOW_MS = 700;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
 
 function isometricCamera(): CameraState {
@@ -155,6 +162,8 @@ export function createSession(): Session {
   const poseTracker = createPoseTracker();
   const navigator = createNavigator();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
+  /** When the last fist that did not complete a double fist was made. */
+  let lastFistMs = -Infinity;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -169,6 +178,12 @@ export function createSession(): Session {
       case "zoom":
         goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
         return;
+      case "resetCamera": {
+        const isometric = isometricCamera();
+        const turns = Math.round((goal.azimuthRad - isometric.azimuthRad) / (2 * Math.PI));
+        Object.assign(goal, isometric, { azimuthRad: isometric.azimuthRad + turns * 2 * Math.PI });
+        return;
+      }
       case "nextColourMode": {
         const next = (COLOUR_MODES.indexOf(view.colourMode) + 1) % COLOUR_MODES.length;
         view.colourMode = COLOUR_MODES[next] ?? view.colourMode;
@@ -252,8 +267,15 @@ export function createSession(): Session {
       view.poses = update.presenterPoses;
       const commands: Command[] = [];
       const fistHeld = update.heldPoses.includes("fist");
-      if (fistHeld !== view.frozen) {
-        commands.push({ type: fistHeld ? "freeze" : "unfreeze" });
+      if (fistHeld && !view.frozen) {
+        commands.push({ type: "freeze" });
+        const double = frame.timeMs - lastFistMs <= DOUBLE_FIST_WINDOW_MS;
+        if (double) {
+          commands.push({ type: "resetCamera" });
+        }
+        lastFistMs = double ? -Infinity : frame.timeMs;
+      } else if (!fistHeld && view.frozen) {
+        commands.push({ type: "unfreeze" });
       }
       commands.forEach(apply);
       const navigating = view.mode === "navigate" && !view.frozen;

@@ -158,3 +158,40 @@ describe("two open hands in Navigate", () => {
     expect(steps.flatMap(({ commands }) => commands).some((c) => c.type === "orbit")).toBe(false);
   });
 });
+
+describe("a double fist", () => {
+  const ISOMETRIC = { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
+
+  it("resets the camera to isometric: one hand making a fist twice within 700 ms", () => {
+    // navigate-double-fist.json: an open palm orbits the camera from 600 to 1100 ms; fists from
+    // 1400 to 1700 ms and from 1950 to 2300 ms; open palm to 2900 ms.
+    const steps = replayFixture("navigate-double-fist.json");
+    const commands = steps.flatMap(({ timeMs, commands }) => commands.map(({ type }) => ({ timeMs, type })));
+
+    expect(commands.filter(({ type }) => type !== "orbit").map(({ type }) => type)).toEqual([
+      "freeze",
+      "unfreeze",
+      "freeze",
+      "resetCamera",
+      "unfreeze",
+    ]);
+    const reset = commands.find(({ type }) => type === "resetCamera");
+    expect(reset?.timeMs).toBeGreaterThanOrEqual(2100);
+    expect(reset?.timeMs).toBeLessThan(2250);
+    // Before the reset the camera had been orbited away; after it, it eases back to isometric.
+    expect(Math.abs(cameraAt(steps, 1900).azimuthRad - ISOMETRIC.azimuthRad)).toBeGreaterThan(20 * DEG);
+    const end = cameraAt(steps, Infinity);
+    expect(end.azimuthRad).toBeCloseTo(ISOMETRIC.azimuthRad, 2);
+    expect(end.polarRad).toBeCloseTo(ISOMETRIC.polarRad, 2);
+    expect(end.distanceRel).toBeCloseTo(ISOMETRIC.distanceRel, 2);
+  });
+
+  it("is not two fists more than 700 ms apart", () => {
+    // navigate-two-slow-fists.json: as navigate-double-fist.json, with 600 ms of open palm
+    // between the fists, so they start 900 ms apart.
+    const steps = replayFixture("navigate-two-slow-fists.json");
+    const types = steps.flatMap(({ commands }) => commands.map(({ type }) => type));
+
+    expect(types.filter((type) => type !== "orbit")).toEqual(["freeze", "unfreeze", "freeze", "unfreeze"]);
+  });
+});

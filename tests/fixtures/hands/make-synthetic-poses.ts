@@ -358,3 +358,22 @@ const twoHands = (spread: number, seed: number) => {
   );
 };
 write("navigate-zoom.json", twoHands(0.125, 24));
+
+// An open hand orbits the camera, then makes a fist twice: within 700 ms of each other (a
+// double fist), or 900 ms apart (two single fists).
+const fistTwice = (openBetweenMs: number, seed: number) =>
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 500, { dx: -0.33, dy: -0.15 }],
+      ["openPalm", 300],
+      ["fist", 300],
+      ["openPalm", openBetweenMs],
+      ["fist", 350],
+      ["openPalm", 600],
+    ],
+    seed,
+  );
+write("navigate-double-fist.json", fistTwice(250, 25));
+write("navigate-two-slow-fists.json", fistTwice(600, 26));
