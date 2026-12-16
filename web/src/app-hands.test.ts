@@ -42,7 +42,7 @@ describe("hand overlay", () => {
     expect(overlay?.querySelectorAll(".presenter-hand")).toHaveLength(1);
     const ignored = overlay?.querySelectorAll(".ignored-hand");
     expect(ignored).toHaveLength(1);
-    expect(ignored?.[0]?.textContent).toMatch(/too far/);
+    expect(ignored?.[0]?.getAttribute("data-reason")).toBe("tooSmall");
   });
 });
 

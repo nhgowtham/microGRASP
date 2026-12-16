@@ -24,9 +24,17 @@ export async function startTracker(onFrame: (frame: HandFrame) => void): Promise
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
-  video.srcObject = await openCamera();
-  await video.play();
-  const landmarker = await createLandmarker();
+  const camera = await openCamera();
+  video.srcObject = camera;
+  let landmarker: HandLandmarker;
+  try {
+    await video.play();
+    landmarker = await createLandmarker();
+  } catch (error) {
+    // Turn the camera (and its light) off again: nothing will track its images.
+    camera.getTracks().forEach((track) => track.stop());
+    throw error instanceof TrackerError ? error : new TrackerError("trackerFailed", String(error));
+  }
 
   let lastImageTimeS = -1;
   let lastDetectionMs = -1;

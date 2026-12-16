@@ -70,6 +70,7 @@ export function createHandOverlay(): HandOverlay {
     }
     const group = document.createElementNS(SVG_NS, "g");
     group.setAttribute("class", "ignored-hand");
+    group.dataset.reason = reason;
     const title = document.createElementNS(SVG_NS, "title");
     title.textContent = IGNORED_LABEL[reason];
     group.append(title, path("marker", `M${overlayPoint(palm)}l0 0`));
