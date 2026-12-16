@@ -1,7 +1,19 @@
-"""Orientation conventions: conversions into the ADR 0002 quaternion."""
+"""Orientation conventions (conversions into the ADR 0002 quaternion) and IPF colours."""
 
 import numpy as np
 import numpy.typing as npt
+from orix.plot import IPFColorKeyTSL
+from orix.quaternion import Orientation, symmetry
+from orix.vector import Vector3d
+
+# Laue group symbol -> orix symmetry, for the symbols the readers produce.
+_ORIX_LAUE_GROUPS = {
+    group.name: group
+    for group in (
+        symmetry.Ci, symmetry.C2h, symmetry.D2h, symmetry.C4h, symmetry.D4h, symmetry.S6,
+        symmetry.D3d, symmetry.C6h, symmetry.D6h, symmetry.Th, symmetry.Oh,
+    )
+}  # fmt: skip
 
 
 def quaternions_from_bunge_euler(euler_rad: npt.NDArray[np.floating]) -> npt.NDArray[np.float64]:
@@ -45,3 +57,23 @@ def bunge_euler_from_quaternions(quats: npt.NDArray[np.float64]) -> npt.NDArray[
         [np.where(general, phi1, phi1_degenerate), big_phi, np.where(general, phi2, 0.0)], axis=1
     )
     return np.mod(euler, 2 * np.pi)
+
+
+def ipf_colours(
+    quats: npt.NDArray[np.float64], laue_group: str, sample_direction: str
+) -> npt.NDArray[np.float64]:
+    """Colour orientations by the crystal direction parallel to a sample axis (TSL IPF key).
+
+    quats: (N, 4) float64, ADR 0002 convention, all of one phase with this Laue group symbol.
+    sample_direction: "x", "y" or "z". Returns (N, 3) float64 sRGB in [0, 1].
+    """
+    group = _ORIX_LAUE_GROUPS[laue_group]
+    # orix quaternions use P = +1: the same rotation has the opposite vector part (ADR 0002).
+    # orix's hint says tuple[Symmetry, Symmetry], but its docs and code take one Symmetry.
+    orientations = Orientation(
+        quats * np.array([1, -1, -1, -1]),
+        symmetry=group,  # pyright: ignore[reportArgumentType]
+    )
+    direction = {"x": Vector3d.xvector(), "y": Vector3d.yvector(), "z": Vector3d.zvector()}
+    key = IPFColorKeyTSL(group, direction=direction[sample_direction])
+    return np.asarray(key.orientation2color(orientations), dtype=np.float64)

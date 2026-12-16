@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 dependencies = [
     "h5py>=3.16.0",
     "numpy>=2.4.6",
+    "orix>=0.15.0",
     "zstandard>=0.26.0",
 ]
 

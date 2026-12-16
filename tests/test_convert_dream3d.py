@@ -114,9 +114,17 @@ def test_grain_table_gives_phase_and_bunge_euler_angles_in_degrees(example_bundl
 
 
 def write_dream3d_6x(
-    path: Path, feature_ids_zyx: npt.NDArray[np.int32], euler_rad: npt.NDArray[np.float64]
+    path: Path,
+    feature_ids_zyx: npt.NDArray[np.int32],
+    euler_rad: npt.NDArray[np.float64],
+    feature_phases: list[int] | None = None,
+    crystal_structures: list[int] | None = None,
 ) -> None:
-    """Write a minimal DREAM3D 6.x file: unit spacing, one cubic phase, row 0 of eulers a dummy."""
+    """Write a minimal DREAM3D 6.x file with unit spacing; row 0 of eulers and phases is a dummy.
+
+    By default every Grain is in phase 1, which is cubic m-3m. crystal_structures uses
+    DREAM3D's enum (0 hexagonal 6/mmm, 1 cubic m-3m, 999 unknown for the dummy phase 0).
+    """
     nz, ny, nx = feature_ids_zyx.shape
     n_features = len(euler_rad)
     f: Any
@@ -135,8 +143,14 @@ def write_dream3d_6x(
         feature.attrs["AttributeMatrixType"] = np.array([7], np.uint32)
         feature.create_dataset("EulerAngles", data=euler_rad.astype(np.float32))
         phases = np.ones((n_features, 1), np.int32)
+        if feature_phases is not None:
+            phases[:, 0] = feature_phases
         phases[0] = 0
         feature.create_dataset("Phases", data=phases)
+        ensemble = container.create_group("CellEnsembleData")
+        ensemble.attrs["AttributeMatrixType"] = np.array([11], np.uint32)
+        structures = [999, 1] if crystal_structures is None else crystal_structures
+        ensemble.create_dataset("CrystalStructures", data=np.array(structures, np.uint32)[:, None])
 
 
 def test_grain_id_0_is_matrix_or_void_not_a_grain(tmp_path: Path) -> None:
@@ -178,3 +192,112 @@ def test_grain_ids_too_large_for_16_bits_are_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="65535"):
         convert(tmp_path / "big.dream3d", tmp_path / "bundle")
+
+
+# Known orientations, Bunge (phi1, Phi, phi2) in radians. Grains 1-3 are cubic (phase 1),
+# grain 4 is hexagonal (phase 2) with the same orientation as grain 2.
+KNOWN_EULER_RAD = np.array(
+    [[0, 0, 0], [0, 0, 0], [0.5, 1.0, 1.5], [5.830419, 1.0553297, 3.6165824], [0.5, 1.0, 1.5]]
+)
+
+
+@pytest.fixture(scope="module")
+def known_orientations_bundle(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """Convert a file of four slab Grains with the known orientations above."""
+    tmp_path = tmp_path_factory.mktemp("known")
+    feature_ids = np.repeat(np.arange(1, 5, dtype=np.int32), 2)[None, None, :].repeat(3, 0)
+    write_dream3d_6x(
+        tmp_path / "known.dream3d",
+        np.repeat(feature_ids, 2, axis=1),
+        KNOWN_EULER_RAD,
+        feature_phases=[0, 1, 1, 1, 2],
+        crystal_structures=[999, 1, 0],
+    )
+    convert(tmp_path / "known.dream3d", tmp_path / "bundle")
+    table, _ = open_bundle(tmp_path / "bundle")
+    return table
+
+
+def test_ipf_colours_of_known_orientations_match_orix_reference_values(
+    known_orientations_bundle: dict[str, Any],
+) -> None:
+    table = known_orientations_bundle
+
+    # Reference values: orix 0.13.3 IPFColorKeyTSL, sRGB components in [0, 1].
+    # The identity orientation puts the sample axes on cube axes: red for X, Y and Z.
+    for direction in ("ipf_x", "ipf_y", "ipf_z"):
+        assert grain(table, 1)["colours"][direction] == pytest.approx([1, 0, 0], abs=1e-4)
+    assert grain(table, 2)["colours"]["ipf_x"] == pytest.approx([1, 0.777826, 0.827985], abs=1e-4)
+    assert grain(table, 2)["colours"]["ipf_y"] == pytest.approx([0.408317, 0.231889, 1], abs=1e-4)
+    assert grain(table, 2)["colours"]["ipf_z"] == pytest.approx([0.649033, 1, 0.274395], abs=1e-4)
+    assert grain(table, 3)["colours"]["ipf_z"] == pytest.approx([0.543485, 0.355672, 1], abs=1e-4)
+    # The same orientation in a hexagonal (6/mmm) phase is coloured with the hexagonal key.
+    assert grain(table, 4)["colours"]["ipf_z"] == pytest.approx([0.993235, 1, 0.256351], abs=1e-4)
+    assert grain(table, 4)["colours"]["ipf_y"] == pytest.approx([1, 0.53329, 0.648194], abs=1e-4)
+
+
+def test_dream3d_reader_round_trips_a_known_orientation(
+    known_orientations_bundle: dict[str, Any],
+) -> None:
+    entry = grain(known_orientations_bundle, 2)  # Bunge Euler (0.5, 1.0, 1.5) rad
+
+    # damask.Rotation.from_Euler_angles([0.5, 1.0, 1.5]).quaternion:
+    assert entry["quaternion"] == pytest.approx(
+        [0.47415988, 0.42073549, -0.22984885, 0.73846026], abs=1e-6
+    )
+    q0, q1, q2, q3 = entry["quaternion"]
+    # Passive (sample to crystal) rotation matrix of a P = -1 quaternion, as damask's as_matrix().
+    sample_to_crystal = [
+        [1 - 2 * (q2**2 + q3**2), 2 * (q1 * q2 + q0 * q3), 2 * (q1 * q3 - q0 * q2)],
+        [2 * (q1 * q2 - q0 * q3), 1 - 2 * (q1**2 + q3**2), 2 * (q2 * q3 + q0 * q1)],
+        [2 * (q1 * q3 + q0 * q2), 2 * (q2 * q3 - q0 * q1), 1 - 2 * (q1**2 + q2**2)],
+    ]
+    # The same rotation as DAMASK and orix give for these Euler angles.
+    expected = [[-0.1963, 0.5069, 0.8394], [-0.8937, -0.4447, 0.0595], [0.4034, -0.7385, 0.5403]]
+    for row, expected_row in zip(sample_to_crystal, expected, strict=True):
+        assert row == pytest.approx(expected_row, abs=1e-4)
+    assert entry["euler_bunge_deg"] == pytest.approx(np.degrees([0.5, 1.0, 1.5]), abs=1e-4)
+
+
+def test_grain_table_gives_each_grain_a_phase_colour_and_a_random_colour(
+    known_orientations_bundle: dict[str, Any], tmp_path: Path
+) -> None:
+    table = known_orientations_bundle
+    phase_colours = {g["id"]: g["colours"]["phase"] for g in table["grains"]}
+    random_colours = [tuple(g["colours"]["random"]) for g in table["grains"]]
+
+    # Grains 1-3 are phase 1, grain 4 is phase 2.
+    assert phase_colours[1] == phase_colours[2] == phase_colours[3]
+    assert phase_colours[4] != phase_colours[1]
+    assert len(set(random_colours)) == len(random_colours)
+    for g in table["grains"]:
+        for rgb in g["colours"].values():
+            assert len(rgb) == 3
+            assert all(0 <= c <= 1 for c in rgb)
+
+    # Random colours depend on the grain ID only, so a re-conversion gives the same colours.
+    feature_ids = np.full((2, 2, 2), 3, np.int32)
+    write_dream3d_6x(tmp_path / "one.dream3d", feature_ids, np.zeros((4, 3)))
+    convert(tmp_path / "one.dream3d", tmp_path / "bundle")
+    other, _ = open_bundle(tmp_path / "bundle")
+    assert grain(other, 3)["colours"]["random"] == grain(table, 3)["colours"]["random"]
+
+
+def test_metadata_records_each_phase_symmetry_and_the_colour_key(
+    known_orientations_bundle: dict[str, Any],
+) -> None:
+    metadata = known_orientations_bundle["metadata"]
+
+    assert metadata["phases"] == {"1": {"laue_group": "m-3m"}, "2": {"laue_group": "6/mmm"}}
+    assert "IPFColorKeyTSL" in metadata["colours"]
+    assert "sRGB" in metadata["colours"]
+
+
+def test_a_grain_in_a_phase_of_unknown_crystal_structure_is_refused(tmp_path: Path) -> None:
+    feature_ids = np.ones((2, 2, 2), np.int32)
+    write_dream3d_6x(
+        tmp_path / "unknown.dream3d", feature_ids, np.zeros((2, 3)), [0, 1], [999, 999]
+    )
+
+    with pytest.raises(ValueError, match="phase 1 has no known crystal structure"):
+        convert(tmp_path / "unknown.dream3d", tmp_path / "bundle")
