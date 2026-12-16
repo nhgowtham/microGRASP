@@ -53,7 +53,7 @@ Convert one or many raw files into Bundles; each Bundle is written beside its fi
 `<name>.bundle`:
 
 ```sh
-uv run micrograsp convert sample.dream3d
+uv run micrograsp convert scan.dream3d
 uv run micrograsp convert talk/*.dream3d
 uv run micrograsp convert scan.h5 --mapping lab.mapping.toml
 ```

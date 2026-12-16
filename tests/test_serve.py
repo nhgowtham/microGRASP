@@ -70,7 +70,7 @@ def test_a_different_micrograsp_version_misses_the_cache(tmp_path: Path) -> None
 def preflight(helper_url: str, origin: str) -> Any:
     """Ask the helper, as a browser does, whether a page on origin may post a file; the headers."""
     request = urllib.request.Request(
-        f"{helper_url}/convert?name=sample.dream3d",
+        f"{helper_url}/convert?name=scan.dream3d",
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",

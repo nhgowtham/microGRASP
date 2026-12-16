@@ -22,15 +22,15 @@ def test_version_flag_prints_project_version() -> None:
 
 def test_convert_writes_a_bundle_next_to_the_source(tmp_path: Path) -> None:
     command = Path(sys.executable).parent / "micrograsp"
-    source = tmp_path / "sample.dream3d"
+    source = tmp_path / "scan.dream3d"
     shutil.copy(EXAMPLE, source)
 
     result = subprocess.run([command, "convert", source], capture_output=True, text=True)
 
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / "sample.bundle" / "grains.json").is_file()
-    assert (tmp_path / "sample.bundle" / "ids.bin").is_file()
-    assert "sample.bundle" in result.stdout
+    assert (tmp_path / "scan.bundle" / "grains.json").is_file()
+    assert (tmp_path / "scan.bundle" / "ids.bin").is_file()
+    assert "scan.bundle" in result.stdout
 
 
 def test_convert_reads_a_lab_hdf5_file_through_its_mapping_file(tmp_path: Path) -> None:

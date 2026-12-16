@@ -50,7 +50,7 @@ flowchart TB
     DB[Desktop build<br/>pywebview + core] -.packages.- WEB
 ```
 
-- **Python core** (`micrograsp`): reads the raw files, builds a GrainMap and writes a Bundle. It runs as a CLI (`micrograsp convert sample.dream3d`) and inside the desktop build.
+- **Python core** (`micrograsp`): reads the raw files, builds a GrainMap and writes a Bundle. It runs as a CLI (`micrograsp convert scan.dream3d`) and inside the desktop build.
 - **Web app**: one TypeScript codebase containing the viewer, gesture engine and HUD. Deployed as a static site, it opens prebuilt Bundles and a curated Gallery. When the local helper `micrograsp serve` is running, it also accepts raw files and has them converted (ADR 0001).
 - **Desktop build**: a [pywebview](https://pywebview.flowz.dev/) window running the same web app, plus the local Python core. That lets users drag in raw .dream3d/.tess/.hdf5 files, which are converted on the spot. Converted Bundles are cached by the source file's hash, so reopening a file is instant. A later version adds offline high-quality renders, the way Atomic Hand uses OVITO's ray tracer.
 - **Alternative considered**: a fully Python desktop app (PyVista + MediaPipe Python). It would render big volumes well, but the gesture and UI logic would exist twice. Rejected for v1.
