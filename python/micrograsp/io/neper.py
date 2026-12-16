@@ -47,7 +47,8 @@ def read_tesr(path: Path) -> GrainMap:
         raise ValueError(f"{path}: no **data section")
     # Only the header is text: the binary data may hold any byte, whitespace included.
     header = raw[:data_at].decode("ascii")
-    format_end = raw.index(b"\n", data_at + len(b"**data\n"))
+    # The format word is on the line after **data; lines may end in \r\n (Windows).
+    format_end = raw.index(b"\n", raw.index(b"\n", data_at) + 1)
     data_format = raw[data_at + len(b"**data") : format_end].decode("ascii").split()
     sections = _sections(header)
 
