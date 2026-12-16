@@ -10,5 +10,7 @@ export const strings = {
     `again with this version.`,
   bundleFileMissing: (name: string) => `This is not a complete Bundle: ${name} is missing.`,
   bundleFetchFailed: (url: string, status: number) => `Could not download ${url} (HTTP ${status}).`,
+  webglUnavailable: (reason: string) =>
+    `This browser cannot draw 3D graphics (WebGL is not available): ${reason}`,
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
 } as const;

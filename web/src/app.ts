@@ -23,8 +23,15 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   canvas.className = "viewer";
   root.replaceChildren(heading, status, canvas);
 
+  let renderer: FrameRenderer;
+  try {
+    renderer = dependencies.createRenderer(canvas);
+  } catch (error) {
+    status.textContent = strings.webglUnavailable(String(error));
+    return;
+  }
   const session = createSession();
-  const viewer = createViewer(dependencies.createRenderer(canvas));
+  const viewer = createViewer(renderer);
 
   async function open(name: string, load: () => Promise<Bundle>): Promise<void> {
     status.textContent = strings.loading(name);

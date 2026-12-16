@@ -42,7 +42,9 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   // A light that moves with the camera, so the side facing the audience is always lit.
   const headLight = new DirectionalLight(0xffffff, 2.2);
   headLight.position.set(0.3, 0.6, 1);
-  camera.add(headLight);
+  // The target rides with the camera too, so the light shines along the view, not at (0, 0, 0).
+  headLight.target.position.set(0, 0, -1);
+  camera.add(headLight, headLight.target);
   scene.add(camera);
 
   let grains: BatchedMesh | null = null;

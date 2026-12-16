@@ -19,6 +19,17 @@ describe("mountApp", () => {
     expect(root.querySelector("canvas")).not.toBeNull();
   });
 
+  it("tells the user when the browser cannot draw 3D", () => {
+    const root = document.createElement("div");
+    const createRenderer = () => {
+      throw new Error("Error creating WebGL context.");
+    };
+
+    mountApp(root, pageDependencies({ createRenderer, search: "?bundle=talk/cubic.bundle" }));
+
+    expect(root.querySelector("[role=status]")?.textContent).toMatch(/WebGL/);
+  });
+
   it("tells the user when the Bundle in ?bundle= is newer than it understands", async () => {
     const root = document.createElement("div");
     const newerTable = JSON.stringify({ metadata: { bundle_format_version: 99 }, grains: [] });
