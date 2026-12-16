@@ -102,5 +102,5 @@ def test_a_file_the_core_cannot_read_is_refused_with_the_reason(tmp_path: Path) 
             raise AssertionError("the helper accepted a text file")
 
     assert status == 422
-    assert "unsupported file type '.txt'" in reason
+    assert reason.startswith("notes.txt: unsupported file type '.txt'")
     assert cors == "*"

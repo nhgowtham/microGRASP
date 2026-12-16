@@ -93,7 +93,13 @@ class _Handler(BaseHTTPRequestHandler):
                 try:
                     convert(source, converted)
                 except (OSError, ValueError) as error:
-                    self._send_text(HTTPStatus.UNPROCESSABLE_ENTITY, str(error))
+                    # The user knows the file by its name, not by the helper's upload folder.
+                    reason = str(error).replace(str(source), name)
+                    self._send_text(HTTPStatus.UNPROCESSABLE_ENTITY, reason)
+                    return
+                except Exception as error:
+                    # Answered, not dropped: a dropped connection would read as "not running".
+                    self._send_text(HTTPStatus.INTERNAL_SERVER_ERROR, f"{name}: {error!r}")
                     return
                 # Renamed in only once complete, so a failed conversion never becomes a hit.
                 try:
