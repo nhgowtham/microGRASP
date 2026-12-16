@@ -113,13 +113,13 @@ def test_tess_orientation_and_ipf_colour_of_a_known_grain(tess_bundle: Any) -> N
     assert grain(table, 2)["colours"]["ipf_z"] == pytest.approx(GRAIN_2_IPF_Z, abs=1e-4)
 
 
-def write_tesr_ascii(path: Path, ori_header: str, ori_row: str) -> None:
-    """Write a 2 x 2 x 2 one-Grain cubic .tesr in Neper's ascii layout with this orientation."""
+def write_tesr_ascii(path: Path, ori_header: str, ori_row: str, crysym: str = "cubic") -> None:
+    """Write a 2 x 2 x 2 one-Grain .tesr in Neper's ascii layout with this orientation."""
     path.write_text(
         "***tesr\n **format\n   2.2\n **general\n   3\n   2 2 2\n"
         "   0.500000000000 0.500000000000 0.500000000000\n"
         f" **cell\n   1\n  *id\n   1\n  *ori\n   {ori_header}\n   {ori_row}\n"
-        "  *crysym\n   cubic\n **data\n   ascii\n1 1 1 1 1 1 1 1\n***end\n"
+        f"  *crysym\n   {crysym}\n **data\n   ascii\n1 1 1 1 1 1 1 1\n***end\n"
     )
 
 
@@ -176,3 +176,19 @@ def test_tess_and_tesr_of_one_tessellation_agree_on_every_orientation(
     tesr_quaternions = [g["quaternion"] for g in tesr_bundle[0]["grains"]]
 
     assert np.array(tess_quaternions) == pytest.approx(np.array(tesr_quaternions), abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("crysym", "laue_group"),
+    [("triclinic", "-1"), ("hexagonal", "6/mmm"), ("m-3m", "m-3m"), ("4/mmm", "4/mmm")],
+)
+def test_crystal_symmetry_is_read_as_a_system_name_or_a_laue_group(
+    crysym: str, laue_group: str, tmp_path: Path
+) -> None:
+    write_tesr_ascii(tmp_path / "one.tesr", "quaternion:passive", "1 0 0 0", crysym)
+
+    convert(tmp_path / "one.tesr", tmp_path / "bundle")
+    table, _ = open_bundle(tmp_path / "bundle")
+
+    assert table["metadata"]["phases"] == {"1": {"laue_group": laue_group}}
+    assert all(0 <= c <= 1 for c in grain(table, 1)["colours"]["ipf_z"])

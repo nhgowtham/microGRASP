@@ -18,7 +18,11 @@ from micrograsp.model import GrainMap
 from micrograsp.orient import quaternions_from_bunge_euler
 from micrograsp.scale import TARGET_VOXELS
 
-_LAUE_GROUPS = {"triclinic": "-1", "cubic": "m-3m", "hexagonal": "6/mmm"}
+# Neper's *crysym: a crystal system name, or a Laue group symbol, taken as is.
+_LAUE_GROUPS = {"triclinic": "-1", "cubic": "m-3m", "hexagonal": "6/mmm"} | {
+    group: group
+    for group in ("-1", "2/m", "mmm", "4/m", "4/mmm", "-3", "-3m", "6/m", "6/mmm", "m-3", "m-3m")
+}
 # Each .tesr data format: numpy dtype of one voxel, or None for whitespace-separated text.
 _TESR_DATA = {
     "ascii": None,
@@ -106,7 +110,8 @@ def read_tess(path: Path) -> GrainMap:
     extent_um = all_vertices_um.max(axis=0) - corner_um
     voxels = min(_TESS_VOXELS_PER_GRAIN * n_cells, TARGET_VOXELS)
     edge_um = float(np.cbrt(np.prod(extent_um) / voxels))
-    shape_xyz = [max(round(float(e) / edge_um), 1) for e in extent_um]
+    # Floor, not round, so the grid never exceeds the voxel budget.
+    shape_xyz = [max(int(float(e) / edge_um), 1) for e in extent_um]
     spacing_xyz = extent_um / np.array(shape_xyz)
     # Voxel-centre coordinates along x, y and z.
     centres_um: list[npt.NDArray[np.float64]] = [
