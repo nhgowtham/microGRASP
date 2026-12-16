@@ -3,6 +3,7 @@
  * as `micrograsp convert` writes it) from a URL or from dropped files.
  */
 import { unzipSync } from "fflate";
+import { decompress } from "fzstd";
 import { Mesh, type BufferGeometry } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -45,6 +46,11 @@ export interface Bundle {
   /** Number of voxels along z, y, x. */
   shapeZyx: [number, number, number];
   grains: Grain[];
+  /**
+   * The grain ID of every voxel (0: matrix or void), x varying fastest, then y, then z: voxel
+   * (z, y, x) is at (z × ny + y) × nx + x. Used to draw the Cap.
+   */
+  idVolume: Uint16Array;
   /** One surface per Grain, keyed by grain ID; positions in µm in the sample frame. */
   meshes: Map<number, BufferGeometry>;
 }
@@ -53,9 +59,10 @@ export interface Bundle {
 export class BundleError extends Error {}
 
 const GRAIN_TABLE = "grains.json";
+const ID_VOLUME = "ids.bin";
 const SCENE = "scene.glb";
 /** The files a Bundle folder holds. */
-export const BUNDLE_FILE_NAMES: readonly string[] = [GRAIN_TABLE, "ids.bin", SCENE];
+export const BUNDLE_FILE_NAMES: readonly string[] = [GRAIN_TABLE, ID_VOLUME, SCENE];
 
 /** Open the Bundle at url: a Bundle folder, or a .zip holding one. */
 export async function loadBundleFromUrl(url: string, fetchFile: typeof fetch = fetch): Promise<Bundle> {
@@ -70,8 +77,9 @@ export async function loadBundleFromUrl(url: string, fetchFile: typeof fetch = f
     return parseBundle(filesInZip(await get(url)));
   }
   const folder = url.endsWith("/") ? url : `${url}/`;
-  const [grainTable, scene] = await Promise.all([get(folder + GRAIN_TABLE), get(folder + SCENE)]);
-  return parseBundle(new Map([[GRAIN_TABLE, grainTable], [SCENE, scene]]));
+  const names = [GRAIN_TABLE, ID_VOLUME, SCENE];
+  const files = await Promise.all(names.map((name) => get(folder + name)));
+  return parseBundle(new Map(files.map((bytes, i) => [names[i] ?? "", bytes])));
 }
 
 /** Open a Bundle from dropped files: the files of a Bundle folder, or one .zip holding them. */
@@ -132,6 +140,7 @@ async function parseBundle(files: Map<string, Uint8Array>): Promise<Bundle> {
     throw new BundleError(strings.bundleTooNew(formatVersion, BUNDLE_FORMAT_VERSION));
   }
   const meshes = await parseScene(requireFile(files, SCENE));
+  const shapeZyx = table.metadata.id_volume.shape_zyx;
   return {
     sourceFile: table.metadata.source_file,
     phases: Object.entries(table.metadata.phases).map(([id, phase]) => ({
@@ -140,7 +149,7 @@ async function parseBundle(files: Map<string, Uint8Array>): Promise<Bundle> {
     })),
     spacingUm: table.metadata.spacing_um,
     originUm: table.metadata.origin_um,
-    shapeZyx: table.metadata.id_volume.shape_zyx,
+    shapeZyx,
     grains: table.grains.map((grain) => ({
       id: grain.id,
       phase: grain.phase,
@@ -159,8 +168,19 @@ async function parseBundle(files: Map<string, Uint8Array>): Promise<Bundle> {
         random: grain.colours.random,
       },
     })),
+    idVolume: parseIdVolume(requireFile(files, ID_VOLUME), shapeZyx),
     meshes,
   };
+}
+
+/** Decode the zstd-compressed little-endian uint16 grain IDs of ids.bin. */
+function parseIdVolume(compressed: Uint8Array, [nz, ny, nx]: [number, number, number]): Uint16Array {
+  const bytes = decompress(compressed);
+  if (bytes.byteLength !== nz * ny * nx * 2) {
+    throw new BundleError(strings.bundleFileDamaged(ID_VOLUME));
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Uint16Array.from({ length: nz * ny * nx }, (_, i) => view.getUint16(2 * i, true));
 }
 
 function requireFile(files: Map<string, Uint8Array>, name: string): Uint8Array {
