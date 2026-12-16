@@ -79,3 +79,18 @@ describe("Presenter-hand filter", () => {
     expect(session.view.hands).toEqual({ presenter: [], ignored: [] });
   });
 });
+
+describe("changing Microstructure", () => {
+  it("keeps the tracked hands, so the hand overlay does not blink out", () => {
+    const session = createSession();
+    session.handleHands(frame([uprightHand(0.3, 0.2), uprightHand(0.7, 0.02)]));
+    const hands = session.view.hands;
+
+    session.handleKey({ key: "ArrowRight" });
+    session.showNewMicrostructure();
+
+    expect(session.view.hands).toEqual(hands);
+    expect(session.view.hands.presenter).toHaveLength(1);
+    expect(session.view.hands.ignored).toHaveLength(1);
+  });
+});
