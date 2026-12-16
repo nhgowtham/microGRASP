@@ -9,10 +9,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import pytest
 from micrograsp.server import make_server
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "dream3d" / "synthetic_cubic_24x20x16.dream3d"
-PAGE_ORIGIN = "https://example.org"
+# The web app as hosted on GitHub Pages.
+PAGE_ORIGIN = "https://nhgowtham.github.io"
 
 
 @contextmanager
@@ -38,7 +40,7 @@ def post_raw_file(helper_url: str, source: Path) -> dict[str, Any]:
         method="POST",
     )
     with urllib.request.urlopen(request) as response:
-        assert response.headers["Access-Control-Allow-Origin"] == "*"
+        assert response.headers["Access-Control-Allow-Origin"] == PAGE_ORIGIN
         answer: dict[str, Any] = json.load(response)
     return answer
 
@@ -65,27 +67,74 @@ def test_a_different_micrograsp_version_misses_the_cache(tmp_path: Path) -> None
     assert after_upgrade["cached"] is False
 
 
-def test_the_helper_answers_the_browsers_preflight_for_a_page_on_another_origin(
-    tmp_path: Path,
-) -> None:
-    with running_helper(tmp_path / "cache", "0.1.0") as helper_url:
-        request = urllib.request.Request(
-            f"{helper_url}/convert?name=sample.dream3d",
-            headers={
-                "Origin": PAGE_ORIGIN,
-                "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type",
-                "Access-Control-Request-Private-Network": "true",
-            },
-            method="OPTIONS",
-        )
+def preflight(helper_url: str, origin: str) -> Any:
+    """Ask the helper, as a browser does, whether a page on origin may post a file; the headers."""
+    request = urllib.request.Request(
+        f"{helper_url}/convert?name=sample.dream3d",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+            "Access-Control-Request-Private-Network": "true",
+        },
+        method="OPTIONS",
+    )
+    try:
         with urllib.request.urlopen(request) as response:
-            headers = response.headers
+            return response.headers
+    except urllib.error.HTTPError as error:
+        return error.headers
 
-    assert headers["Access-Control-Allow-Origin"] == "*"
+
+@pytest.mark.parametrize(
+    "origin", [PAGE_ORIGIN, "http://localhost:5173", "http://127.0.0.1:4173", "http://localhost"]
+)
+def test_the_web_app_on_its_own_origins_may_post_files(tmp_path: Path, origin: str) -> None:
+    with running_helper(tmp_path / "cache", "0.1.0") as helper_url:
+        headers = preflight(helper_url, origin)
+
+    assert headers["Access-Control-Allow-Origin"] == origin
     assert "POST" in headers["Access-Control-Allow-Methods"]
     assert "content-type" in headers["Access-Control-Allow-Headers"].lower()
     assert headers["Access-Control-Allow-Private-Network"] == "true"
+
+
+# Pages the user may visit while the helper runs, including look-alikes of the allowed origins.
+FOREIGN_ORIGINS = [
+    "https://example.org",
+    "https://nhgowtham.github.io.example.org",
+    "https://other.github.io",
+    "http://localhost.example.org",
+    "http://127.0.0.1.example.org:5173",
+    "null",
+]
+
+
+@pytest.mark.parametrize("origin", FOREIGN_ORIGINS)
+def test_a_page_on_another_origin_gets_no_permission_to_post(tmp_path: Path, origin: str) -> None:
+    with running_helper(tmp_path / "cache", "0.1.0") as helper_url:
+        headers = preflight(helper_url, origin)
+
+    assert headers["Access-Control-Allow-Origin"] is None
+    assert headers["Access-Control-Allow-Methods"] is None
+    assert headers["Access-Control-Allow-Private-Network"] is None
+
+
+def test_a_file_posted_from_another_origin_is_refused_unconverted(tmp_path: Path) -> None:
+    # A text/plain POST needs no preflight, so the helper itself must refuse it.
+    with running_helper(tmp_path / "cache", "0.1.0") as helper_url:
+        request = urllib.request.Request(
+            f"{helper_url}/convert?name={EXAMPLE.name}",
+            data=EXAMPLE.read_bytes(),
+            headers={"Content-Type": "text/plain", "Origin": "https://example.org"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(request)
+
+    assert refused.value.code == 403
+    assert refused.value.headers["Access-Control-Allow-Origin"] is None
+    assert [path.name for path in (tmp_path / "cache").iterdir()] == []
 
 
 def test_a_file_the_core_cannot_read_is_refused_with_the_reason(tmp_path: Path) -> None:
@@ -103,4 +152,4 @@ def test_a_file_the_core_cannot_read_is_refused_with_the_reason(tmp_path: Path) 
 
     assert status == 422
     assert reason.startswith("notes.txt: unsupported file type '.txt'")
-    assert cors == "*"
+    assert cors == PAGE_ORIGIN

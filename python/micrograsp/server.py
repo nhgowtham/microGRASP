@@ -8,6 +8,11 @@ API, on 127.0.0.1 only:
 - POST /convert?name=<file name>, body the raw file: answers JSON
   {"bundle": "/bundles/<key>/", "cached": bool}, or 422 with the reason as text.
 - GET /bundles/<key>/<grains.json | ids.bin | scene.glb>: a file of a converted Bundle.
+
+Only pages of the web app itself may use it: a request from any other page the user has open
+(its Origin header not in ALLOWED_ORIGINS) is refused with 403 and gets no CORS headers, so it
+can neither have files converted nor read the Bundles. Requests without an Origin (curl, the
+desktop app's own core) are served.
 """
 
 import hashlib
@@ -31,6 +36,10 @@ BUNDLE_FILES = {
     "ids.bin": "application/octet-stream",
     "scene.glb": "model/gltf-binary",
 }
+# The web app on GitHub Pages, and on localhost or 127.0.0.1 at any port (vite dev and preview).
+ALLOWED_ORIGINS = re.compile(
+    r"^(https://nhgowtham\.github\.io|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
+)
 _BUNDLE_PATH = re.compile(r"^/bundles/([0-9a-f]{64})/([a-z.]+)$")
 _CHUNK_BYTES = 1 << 20
 
@@ -65,6 +74,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:  # noqa: N802 (name set by BaseHTTPRequestHandler)
         # The web app runs on another origin, so the browser asks before posting a file.
+        if self._refused():
+            return
         self.send_response(HTTPStatus.NO_CONTENT)
         self.send_header("Access-Control-Allow-Methods", "GET, POST")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -74,6 +85,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self) -> None:  # noqa: N802
+        if self._refused():
+            return
         url = urlsplit(self.path)
         name = Path(parse_qs(url.query).get("name", [""])[0]).name
         if url.path != "/convert" or name in ("", ".", ".."):
@@ -111,6 +124,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, "application/json", body)
 
     def do_GET(self) -> None:  # noqa: N802
+        if self._refused():
+            return
         match = _BUNDLE_PATH.match(urlsplit(self.path).path)
         if match is None or match[2] not in BUNDLE_FILES:
             self._send_text(HTTPStatus.NOT_FOUND, "no such Bundle file")
@@ -120,6 +135,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_text(HTTPStatus.NOT_FOUND, "no such Bundle file")
             return
         self._send(HTTPStatus.OK, BUNDLE_FILES[match[2]], path.read_bytes())
+
+    def _refused(self) -> bool:
+        """Refuse a request from a page that is not the web app; whether it was refused."""
+        origin = self.headers.get("Origin")
+        if origin is None or ALLOWED_ORIGINS.match(origin):
+            return False
+        self._send_text(HTTPStatus.FORBIDDEN, f"pages on {origin} may not use the helper")
+        return True
 
     def _receive(self, destination: Path) -> str:
         """Write the request body to destination; return its sha256 as hex."""
@@ -146,6 +169,9 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def end_headers(self) -> None:
-        # On every answer, errors included, or the browser hides the answer from the page.
-        self.send_header("Access-Control-Allow-Origin", "*")
+        # On every answer to the web app, errors included, or the browser hides it from the page.
+        origin = self.headers.get("Origin")
+        if origin is not None and ALLOWED_ORIGINS.match(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         super().end_headers()
