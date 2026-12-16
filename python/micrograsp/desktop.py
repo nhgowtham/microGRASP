@@ -7,6 +7,7 @@ frames of any website can send too. A raw file dropped on the window takes the w
 path: it is posted to the helper, which this process runs on its fixed port, converted and shown.
 """
 
+import sys
 import threading
 from collections.abc import Callable
 from functools import partial
@@ -17,6 +18,8 @@ from micrograsp.server import HelperServer
 
 # Where the installer puts the built web app, beside this module (desktop/build-linux.sh).
 BUNDLED_WEB_APP = Path(__file__).parent / "webapp"
+
+WEBVIEW2_DOWNLOAD = "https://developer.microsoft.com/microsoft-edge/webview2/"
 
 
 class _WebAppHandler(SimpleHTTPRequestHandler):
@@ -56,15 +59,36 @@ def run_desktop(helper: HelperServer, web_app: Path, show_window: Callable[[str]
             thread.join()
 
 
+class WindowUnavailable(Exception):
+    """The window cannot open on this machine; the message says what to install."""
+
+
 def open_window(page_url: str) -> None:
-    """Show page_url in a window (Qt WebEngine: webcam and WebGL2 work); block until it closes."""
-    # Imported here: only the desktop app needs Qt. Qt WebEngine first, so a missing one raises
-    # ImportError instead of pywebview falling back to a toolkit without webcam support.
-    import PyQt6.QtWebEngineWidgets  # noqa: F401  # pyright: ignore[reportMissingImports, reportUnusedImport]
-    import webview
+    """Show page_url in a window with webcam and WebGL2; block until it closes.
+
+    The window is WebView2 on Windows and Qt WebEngine elsewhere. Raises WindowUnavailable if
+    that is missing, rather than letting pywebview fall back to a toolkit without them.
+    """
+    # Imported here: only the desktop app needs a window toolkit.
+    try:
+        if sys.platform == "win32":
+            gui = "edgechromium"
+            from webview.platforms.winforms import renderer
+        else:
+            gui = "qt"
+            import PyQt6.QtWebEngineWidgets  # noqa: F401  # pyright: ignore[reportMissingImports, reportUnusedImport]
+        import webview
+    except ImportError as error:
+        raise WindowUnavailable(
+            f"{error}; install the desktop extra (`uv sync --extra desktop`)"
+        ) from error
+    if sys.platform == "win32" and renderer != "edgechromium":
+        raise WindowUnavailable(
+            f"the Microsoft Edge WebView2 Runtime is not installed; get it from {WEBVIEW2_DOWNLOAD}"
+        )
 
     # pywebview leaves one of create_window's parameter types unannotated.
     webview.create_window(  # pyright: ignore[reportUnknownMemberType]
         "microGRASP", page_url, width=1280, height=800
     )
-    webview.start(gui="qt")
+    webview.start(gui=gui)
