@@ -415,3 +415,33 @@ write(
     28,
   ),
 );
+
+// A swipe to the presenter's right and, 200 ms later, a fast return stroke to their left.
+write(
+  "navigate-swipe-and-back.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 150, { dx: -0.5 }],
+      ["openPalm", 200],
+      ["openPalm", 150, { dx: 0.5 }],
+      ["openPalm", 700],
+    ],
+    29,
+  ),
+);
+
+// A brisk move up by half the image height in 150 ms: as fast as a swipe, but not sideways.
+write(
+  "navigate-brisk-move-up.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 150, { dy: -0.5 }],
+      ["openPalm", 700],
+    ],
+    30,
+  ),
+);

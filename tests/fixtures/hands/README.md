@@ -75,3 +75,5 @@ A UTF-8 JSON object:
 | `navigate-two-slow-fists.json` | As `navigate-double-fist.json`, with 600 ms of open palm between the fists, so they start 900 ms apart. | Synthetic, as above. |
 | `navigate-swipes.json` | 30 fps, 16:9: an open palm from 100 ms, swiped to the presenter's right (image left) by half the image height in about 167 ms from 600 ms, held, brought back slowly over a second from 1467 ms, held, swiped to the presenter's left (image right) in the same way from 2867 ms, held to 3700 ms. | Synthetic, as above. |
 | `navigate-slow-sweeps.json` | 30 fps, 16:9: as `navigate-swipes.json`, but every sweep takes a second: ordinary hand movement, not a swipe. | Synthetic, as above. |
+| `navigate-swipe-and-back.json` | 30 fps, 16:9: an open palm from 100 ms, swiped to the presenter's right as in `navigate-swipes.json` from 600 ms, held for 200 ms, swiped straight back to their left from 967 ms, held to 1800 ms. | Synthetic, as above. |
+| `navigate-brisk-move-up.json` | 30 fps, 16:9: an open palm from 100 ms, moved up by half the image height in about 167 ms from 600 ms (as fast as a swipe, but not sideways), held to 1433 ms. | Synthetic, as above. |

@@ -2,7 +2,7 @@
 /// <reference types="node" />
 // Session seam: recorded swipes in Navigate Mode are replayed; the Gallery Commands and the view
 // come out.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseRecording, replay, type ReplayStep } from "./rehearsal";
@@ -89,5 +89,42 @@ describe("sweeping an open hand slowly in Navigate", () => {
       .flatMap(({ commands }) => commands)
       .reduce((sum, c) => (c.type === "orbit" ? sum + Math.abs(c.deltaAzimuthRad) : sum), 0);
     expect(orbitedRad).toBeGreaterThan(90 * DEG);
+  });
+});
+
+describe("a fast return stroke straight after a swipe", () => {
+  // navigate-swipe-and-back.json: a swipe to the presenter's right from 600 ms, held for 200 ms,
+  // and a swipe straight back to their left from 967 ms.
+  it("does not swipe back", () => {
+    expect(galleryCommands(replayFixture("navigate-swipe-and-back.json"))).toEqual(["nextMicrostructure"]);
+  });
+});
+
+describe("a brisk move up of an open hand in Navigate", () => {
+  // navigate-brisk-move-up.json: moved up by half the image height in about 167 ms from 600 ms.
+  const steps = replayFixture("navigate-brisk-move-up.json");
+
+  it("is not a swipe", () => {
+    expect(galleryCommands(steps)).toEqual([]);
+  });
+
+  it("still orbits the camera all the way, once the hand slows down", () => {
+    const polarRad = steps
+      .flatMap(({ commands }) => commands)
+      .reduce((sum, c) => (c.type === "orbit" ? sum + c.deltaPolarRad : sum), 0);
+    // Half the image height at π per image height, less a little dead zone.
+    expect(polarRad).toBeGreaterThan(70 * DEG);
+    expect(polarRad).toBeLessThan(90 * DEG);
+  });
+});
+
+describe("recordings without a swipe", () => {
+  const swipeRecordings = new Set(["navigate-swipes.json", "navigate-swipe-and-back.json"]);
+  const names = readdirSync(fileURLToPath(new URL("../../tests/fixtures/hands/", import.meta.url))).filter(
+    (name) => name.endsWith(".json") && !swipeRecordings.has(name),
+  );
+
+  it.each(names)("%s does not change the Microstructure", (name) => {
+    expect(galleryCommands(replayFixture(name))).toEqual([]);
   });
 });
