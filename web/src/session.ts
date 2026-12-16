@@ -75,8 +75,11 @@ export interface Session {
   handleKey(input: KeyInput): Command[];
   /** Apply one Command, whatever input it came from. */
   run(command: Command): void;
-  /** Take one hand frame from the tracker, keeping only its Presenter hands. */
-  handleHands(frame: HandFrame): void;
+  /**
+   * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
+   * Commands it triggered (already applied); none yet, until the gesture engine reads Poses.
+   */
+  handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -216,6 +219,7 @@ export function createSession(): Session {
     run: apply,
     handleHands(frame) {
       view.hands = presenterHands(frame);
+      return [];
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);

@@ -28,6 +28,10 @@ export const strings = {
     `Hand tracking could not start (${reason}). The mouse still works.`,
   handIgnoredTooSmall: "Hand ignored: too far from the camera",
   handIgnoredExtra: "Hand ignored: only two hands count",
+  rehearsalRecording: (misfireCount: number) =>
+    `Rehearsal: recording your hands (${misfireCount} misfire${misfireCount === 1 ? "" : "s"} ` +
+    `marked). Press M to mark a misfire, R to stop and save.`,
+  rehearsalSaved: (fileName: string) => `Rehearsal saved as ${fileName}.`,
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
   // Legend and IPF key
   colourModeNames: {

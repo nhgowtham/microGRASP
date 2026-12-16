@@ -126,3 +126,16 @@ h1 {
 .legend .hint {
   opacity: 0.7;
 }
+
+.rehearsal-status {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 1rem; /* clear of the Bundle status at bottom left and the legend at top right */
+  max-width: 28rem;
+  margin: 0;
+  color: #ffb347;
+}
+
+.rehearsal-status:empty {
+  display: none;
+}
