@@ -412,7 +412,7 @@ write(
 );
 
 // A V-sign, then straight into an open palm, made during the Mode cooldown, that moves to the
-// presenter's right once the cooldown is over.
+// presenter's right once the cooldown is over; then the hand relaxes, opens again and moves.
 write(
   "mode-v-sign-then-orbit.json",
   oneHand(
@@ -423,8 +423,27 @@ write(
       ["openPalm", 300],
       ["openPalm", 500, { dx: -0.33 }],
       ["openPalm", 300],
+      ["relaxed", 300],
+      ["openPalm", 300],
+      ["openPalm", 500, { dx: 0.33 }],
+      ["openPalm", 300],
     ],
     33,
+  ),
+);
+
+// A V-sign, then straight into a fist, made during the Mode cooldown.
+write(
+  "mode-v-sign-then-fist.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["fist", 400],
+      ["openPalm", 400],
+    ],
+    35,
   ),
 );
 

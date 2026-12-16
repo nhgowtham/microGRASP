@@ -104,7 +104,9 @@ export interface Session {
    * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
    * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
    * once when a V-sign has been held for the dwell time; and, in Navigate while
-   * not frozen, orbit, spin and zoom as the open hands move (see navigate.ts).
+   * not frozen, orbit, spin and zoom as the open hands move (see navigate.ts). For
+   * MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made in that time acts
+   * only once released and made again.
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -121,6 +123,11 @@ const MAX_DISTANCE_REL = 20;
 const DAMPING_TIME_S = 0.1;
 /** A fist made within this time of the last fist made is a double fist: it resets the camera. */
 const DOUBLE_FIST_WINDOW_MS = 700;
+/**
+ * After a V-sign switches the Mode, only a fist acts for this long, so the hand leaving the
+ * V-sign does nothing in the new Mode; a Pose made in that time acts only once made again.
+ */
+const MODE_COOLDOWN_MS = 400;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
 const MODES: readonly Mode[] = ["navigate", "pick", "slice"];
 
@@ -175,6 +182,11 @@ export function createSession(): Session {
   let lastFistMs = -Infinity;
   let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
+  let cooldownUntilMs = -Infinity;
+  /** The held Pose of each Presenter hand in the last frame, by tracking id. */
+  let heldById = new Map<number, Pose | null>();
+  /** Presenter hands whose held Pose was made during the Mode cooldown, by tracking id. */
+  const deadIds = new Set<number>();
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -281,6 +293,25 @@ export function createSession(): Session {
       view.hands = presenterHands(frame);
       const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);
       view.poses = update.presenterPoses;
+      const inCooldown = frame.timeMs < cooldownUntilMs;
+      const held = update.presenterHands.map(({ id }, i) => ({ id, pose: update.presenterPoses[i] ?? null }));
+      for (const { id, pose } of held) {
+        if (pose !== (heldById.get(id) ?? null)) {
+          if (pose !== null && pose !== "fist" && inCooldown) {
+            deadIds.add(id);
+          } else {
+            deadIds.delete(id);
+          }
+        }
+      }
+      heldById = new Map(held.map(({ id, pose }) => [id, pose]));
+      // Every held Pose, lost hands' too, except those made during the cooldown.
+      const livePoses = [...update.heldPoses];
+      for (const { id, pose } of held) {
+        if (pose !== null && deadIds.has(id)) {
+          livePoses.splice(livePoses.indexOf(pose), 1);
+        }
+      }
       const commands: Command[] = [];
       const fistHeld = update.heldPoses.includes("fist");
       if (fistHeld && !view.frozen) {
@@ -293,24 +324,25 @@ export function createSession(): Session {
       } else if (!fistHeld && view.frozen) {
         commands.push({ type: "unfreeze" });
       }
-      const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
+      const thumbsUpHeld = livePoses.includes("thumbsUp");
       if (thumbsUpHeld && !thumbsUpWasHeld) {
         commands.push({ type: "snapshot" });
       }
       thumbsUpWasHeld = thumbsUpHeld;
-      const vSignHeld = update.heldPoses.includes("vSign");
+      const vSignHeld = livePoses.includes("vSign");
       if (vSignHeld && !vSignWasHeld) {
         commands.push({ type: "nextMode" });
+        cooldownUntilMs = frame.timeMs + MODE_COOLDOWN_MS;
       }
       vSignWasHeld = vSignHeld;
       commands.forEach(apply);
-      const navigating = view.mode === "navigate" && !view.frozen;
+      const navigating = view.mode === "navigate" && !view.frozen && frame.timeMs >= cooldownUntilMs;
       const hands = navigating
         ? update.presenterHands.map(({ id, smoothed, shown }, i) => {
             // A held Pose outlasts its shape by the release dwell; a hand that has started to
             // change shape (a thumbs-up turns the whole hand) must not move the camera.
-            const held = update.presenterPoses[i] ?? null;
-            return { id, smoothed, pose: shown === held ? held : null };
+            const pose = update.presenterPoses[i] ?? null;
+            return { id, smoothed, pose: shown === pose && !deadIds.has(id) ? pose : null };
           })
         : [];
       const moves = navigator.update(frame.timeMs, frame.imageAspect, hands);

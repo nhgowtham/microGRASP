@@ -44,3 +44,42 @@ describe("a V-sign", () => {
     ]);
   });
 });
+
+/** A Session already in Slice Mode, so the next V-sign brings it back to Navigate. */
+function sessionInSlice(): Session {
+  const session = createSession();
+  session.run({ type: "nextMode" });
+  session.run({ type: "nextMode" });
+  return session;
+}
+
+describe("the Mode cooldown after a V-sign", () => {
+  it("lets no Command but the switch fire for a thumbs-up made during it, even once it is over", () => {
+    // mode-v-sign-then-thumbs-up.json: a V-sign at 400 ms, straight into a thumbs-up from 700 to
+    // 1300 ms; the switch comes at about 600 ms, so the thumbs-up counts inside the cooldown.
+    const steps = replayFixture("mode-v-sign-then-thumbs-up.json");
+
+    expect(timedCommands(steps).map(({ type }) => type)).toEqual(["nextMode"]);
+  });
+
+  it("keeps an open palm made during it from moving the camera until the hand is opened afresh", () => {
+    // mode-v-sign-then-orbit.json: from Slice, a V-sign at 400 ms, straight into an open palm
+    // that moves from 1000 to 1500 ms; the hand relaxes at 1800 ms, opens again at 2100 ms and
+    // moves from 2400 to 2900 ms.
+    const steps = replayFixture("mode-v-sign-then-orbit.json", sessionInSlice());
+
+    const commands = timedCommands(steps);
+    expect(commands[0]?.type).toBe("nextMode");
+    const orbits = commands.filter(({ type }) => type === "orbit");
+    expect(orbits.length).toBeGreaterThan(0);
+    expect(orbits.every(({ timeMs }) => timeMs >= 2400)).toBe(true);
+    expect(commands.every(({ type }) => type === "nextMode" || type === "orbit")).toBe(true);
+  });
+
+  it("still lets a fist freeze the view, and releasing it unfreezes", () => {
+    // mode-v-sign-then-fist.json: a V-sign at 400 ms, straight into a fist from 700 to 1100 ms.
+    const steps = replayFixture("mode-v-sign-then-fist.json");
+
+    expect(timedCommands(steps).map(({ type }) => type)).toEqual(["nextMode", "freeze", "unfreeze"]);
+  });
+});
