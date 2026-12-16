@@ -67,7 +67,7 @@ const FINGER_BASES = [5, 9, 13, 17] as const; // index, middle, ring, pinky
 type Vec2 = [number, number];
 
 /** A landmark in image heights (x scaled by the aspect), so both axes compare. */
-function imagePoint(hand: TrackedHand, index: number, imageAspect: number): Vec2 {
+export function imagePoint(hand: TrackedHand, index: number, imageAspect: number): Vec2 {
   const landmark = hand.landmarks[index] ?? { x: Number.NaN, y: Number.NaN };
   return [landmark.x * imageAspect, landmark.y];
 }
@@ -94,7 +94,7 @@ function wrapped(angleRad: number): number {
  * The part of a change that is faster than deadZonePerS: the change shrunk by deadZonePerS × dtS
  * in size, or nothing if it is smaller than that.
  */
-function beyondDeadZone(change: number[], dtS: number, deadZonePerS: number): number[] {
+export function beyondDeadZone(change: number[], dtS: number, deadZonePerS: number): number[] {
   const size = Math.hypot(...change);
   const keep = size === 0 ? 0 : Math.max(0, 1 - (deadZonePerS * dtS) / size);
   return change.map((value) => value * keep);

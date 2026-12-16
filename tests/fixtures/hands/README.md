@@ -85,3 +85,6 @@ A UTF-8 JSON object:
 | `navigate-brisk-move-up.json` | 30 fps, 16:9: an open palm from 100 ms, moved up by half the image height in about 167 ms from 600 ms (as fast as a swipe, but not sideways), held to 1433 ms. | Synthetic, as above. |
 | `pick-point-and-pinch.json` | 30 fps, 16:9: a point from 100 ms, held still to 600 ms (fingertip at about 57% of the mirrored view's width), moved to the presenter's right by a third of the image height from 600 to 1000 ms (fingertip to about 76%), held to 1300 ms, a pinch to 1700 ms, open palm to 2100 ms. | Synthetic, as above. |
 | `pick-pinch-in-place.json` | As `pick-point-and-pinch.json`, but the pointing hand never moves. | Synthetic, as above. |
+| `pick-explode.json` | As `navigate-zoom.json` (two open hands spread apart from 600 to 1100 ms, held, brought back together from 1500 to 2000 ms), replayed in Pick Mode to Explode. | Synthetic, as above. |
+| `pick-pinch-and-drag.json` | As `pick-point-and-pinch.json` to the pinch at 1300 ms; the pinch is then dragged up by a fifth of the image height from 1700 to 2100 ms, held to 2400 ms, and let go into an open palm to 2900 ms. | Synthetic, as above. |
+| `pick-pinch-drag-then-v-sign.json` | As `pick-pinch-and-drag.json`, but the pinch goes straight into a V-sign at 2400 ms. | Synthetic, as above. |

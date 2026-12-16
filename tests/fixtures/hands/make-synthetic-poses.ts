@@ -565,3 +565,27 @@ const pointThenPinch = (moveDx: number, seed: number) =>
 write("pick-point-and-pinch.json", pointThenPinch(-0.33, 41));
 // The same, without the move: the pinch is made where the hand started.
 write("pick-pinch-in-place.json", pointThenPinch(0, 42));
+
+// Explode in Pick: the two open hands of navigate-zoom.json, spread apart, held, then brought
+// back together.
+write("pick-explode.json", twoHands(0.125, 43));
+
+// Pull-out: a pointing hand moved onto the Grain at the right of the view, pinched there, then
+// dragged up by a fifth of the image height while pinched, held, and let go into an open palm or
+// straight into a V-sign.
+const pinchAndDrag = (end: Shape, seed: number) =>
+  oneHand(
+    [
+      [null, 100],
+      ["point", 500],
+      ["point", 400, { dx: -0.33 }],
+      ["point", 300],
+      ["pinch", 400],
+      ["pinch", 400, { dy: -0.2 }],
+      ["pinch", 300],
+      [end, 500],
+    ],
+    seed,
+  );
+write("pick-pinch-and-drag.json", pinchAndDrag("openPalm", 44));
+write("pick-pinch-drag-then-v-sign.json", pinchAndDrag("vSign", 45));

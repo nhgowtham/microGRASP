@@ -1,14 +1,17 @@
 /**
  * Viewer: draws a Bundle with three.js as the Session's view state says. It holds no
  * interaction logic of its own. All Grains go into one BatchedMesh, so thousands of Grains stay
- * a few draw calls while each keeps its own colour (and later its own transform). It also
- * ray-casts from a point on the view to find the Grain drawn there, for picking.
+ * a few draw calls while each keeps its own colour, opacity and transform: Explode moves each
+ * Grain out along (Grain centroid − Microstructure centre) × the eased Explode amount, and a
+ * Pull-out moves the Selected Grain by the eased offset and fades the rest. It also ray-casts
+ * from a point on the view to find the Grain drawn there, for picking.
  */
 import {
   AmbientLight,
   BatchedMesh,
   Color,
   DirectionalLight,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -19,6 +22,7 @@ import {
   SphereGeometry,
   Vector2,
   Vector3,
+  Vector4,
   type Camera,
   type Object3D,
 } from "three";
@@ -51,6 +55,8 @@ export interface Viewer {
   snapshot(view: ViewState, widthPx: number, heightPx: number, scale: number): Promise<Blob>;
   /** The ID of the Grain drawn nearest at point in the frame last drawn, or null for none. */
   grainAt(point: ViewPoint): number | null;
+  /** The radius of the shown Microstructure's bounding sphere, in µm (1 before any is shown). */
+  radiusUm(): number;
 }
 
 const FIELD_OF_VIEW_DEG = 35;
@@ -59,6 +65,10 @@ const HIGHLIGHT_LIGHTEN = 0.35;
 const SELECTED_LIGHTEN = 0.55;
 /** Radius of the 3D cursor, as a fraction of the Microstructure's bounding-sphere radius. */
 const CURSOR_RADIUS_REL = 0.04;
+/** The opacity of the Grains other than the Selected one while it is pulled out. */
+const PULLED_OUT_OTHERS_OPACITY = 0.3;
+/** The rest fade fully once the Selected Grain is pulled out this far, in bounding radii. */
+const FULL_FADE_PULL_OUT_REL = 0.1;
 const WHITE = new Color(1, 1, 1);
 
 export function createViewer(renderer: FrameRenderer): Viewer {
@@ -84,8 +94,13 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   let grains: BatchedMesh | null = null;
   // The Grain behind each batch instance, in instance order, and the colours they show.
   let instanceGrains: Grain[] = [];
-  let shownColours: { colourMode: ColourMode; highlighted: number | null; selected: number | null } | null =
-    null;
+  let shownColours: {
+    colourMode: ColourMode;
+    highlighted: number | null;
+    selected: number | null;
+    othersOpacity: number;
+  } | null = null;
+  let shownMoves: { explode: number; pullOutUm: [number, number, number]; selected: number | null } | null = null;
   const centreUm = new Vector3();
   let radiusUm = 1;
   let sizePx = { widthPx: 0, heightPx: 0 };
@@ -159,6 +174,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       }
       instanceGrains = geometries.map(({ grain }) => grain);
       shownColours = null;
+      shownMoves = null;
       scene.add(grains);
     },
 
@@ -168,16 +184,21 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         renderer.setSize(widthPx, heightPx);
         camera.aspect = widthPx / Math.max(heightPx, 1);
       }
+      const pullOutUm = new Vector3().fromArray(view.easedPullOutOffsetUm);
+      const fade =
+        view.selectedGrainId === null ? 0 : Math.min(1, pullOutUm.length() / (FULL_FADE_PULL_OUT_REL * radiusUm));
       const colours = {
         colourMode: view.colourMode,
         highlighted: view.highlightedGrainId,
         selected: view.selectedGrainId,
+        othersOpacity: 1 - (1 - PULLED_OUT_OTHERS_OPACITY) * fade,
       };
       if (
         grains !== null &&
         (shownColours?.colourMode !== colours.colourMode ||
           shownColours.highlighted !== colours.highlighted ||
-          shownColours.selected !== colours.selected)
+          shownColours.selected !== colours.selected ||
+          shownColours.othersOpacity !== colours.othersOpacity)
       ) {
         const colour = new Color();
         instanceGrains.forEach((grain, instance) => {
@@ -188,9 +209,38 @@ export function createViewer(renderer: FrameRenderer): Viewer {
           } else if (grain.id === colours.highlighted) {
             colour.lerp(WHITE, HIGHLIGHT_LIGHTEN);
           }
-          grains?.setColorAt(instance, colour);
+          const opacity = grain.id === colours.selected ? 1 : colours.othersOpacity;
+          grains?.setColorAt(instance, new Vector4(colour.r, colour.g, colour.b, opacity));
         });
+        const material = grains.material as MeshStandardMaterial;
+        const transparent = colours.othersOpacity < 1;
+        if (material.transparent !== transparent) {
+          material.transparent = transparent;
+          material.needsUpdate = true;
+        }
         shownColours = colours;
+      }
+      const moves = {
+        explode: view.easedExplodeAmount,
+        pullOutUm: view.easedPullOutOffsetUm,
+        selected: view.selectedGrainId,
+      };
+      if (
+        grains !== null &&
+        (shownMoves?.explode !== moves.explode ||
+          shownMoves.selected !== moves.selected ||
+          shownMoves.pullOutUm.some((value, axis) => value !== moves.pullOutUm[axis]))
+      ) {
+        const offsetUm = new Vector3();
+        const matrix = new Matrix4();
+        instanceGrains.forEach((grain, instance) => {
+          offsetUm.fromArray(grain.centroidUm).sub(centreUm).multiplyScalar(moves.explode);
+          if (grain.id === moves.selected) {
+            offsetUm.add(pullOutUm);
+          }
+          grains?.setMatrixAt(instance, matrix.makeTranslation(offsetUm));
+        });
+        shownMoves = { ...moves, pullOutUm: [...moves.pullOutUm] };
       }
       const { azimuthRad, polarRad, distanceRel } = view.camera;
       const distanceUm = distanceRel * radiusUm;
@@ -199,14 +249,18 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         centreUm.y + distanceUm * Math.sin(polarRad) * Math.sin(azimuthRad),
         centreUm.z + distanceUm * Math.cos(polarRad),
       );
-      camera.near = Math.max(distanceUm - 2 * radiusUm, distanceUm / 100);
-      camera.far = distanceUm + 2 * radiusUm;
+      // Exploded and pulled-out Grains reach further from the centre than the box does.
+      const reachUm = radiusUm * (1 + view.easedExplodeAmount) + pullOutUm.length();
+      camera.near = Math.max(distanceUm - 2 * reachUm, distanceUm / 100);
+      camera.far = distanceUm + 2 * reachUm;
       camera.updateProjectionMatrix();
       camera.lookAt(centreUm);
       camera.updateMatrixWorld();
       placeCursor(view.cursor);
       renderer.render(scene, camera);
     },
+
+    radiusUm: () => radiusUm,
 
     grainAt(point) {
       const hit = hitAt(point);

@@ -4,7 +4,18 @@
 // renderer is a fake that records what it was asked to draw.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BatchedMesh, Color, Mesh, SRGBColorSpace, Scene, type Camera, type Object3D } from "three";
+import {
+  BatchedMesh,
+  Color,
+  Matrix4,
+  Mesh,
+  SRGBColorSpace,
+  Scene,
+  Vector3,
+  Vector4,
+  type Camera,
+  type Object3D,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { loadBundleFromFiles } from "./bundle";
 import { createSession } from "./session";
@@ -254,3 +265,75 @@ describe("picking in the viewer", () => {
   });
 });
 
+
+describe("Explode and Pull-out in the viewer", () => {
+  // The centre of the fixture's box (see the first test).
+  const centreUm = [17, 9.5, 14];
+
+  /** Where an instance of the batch is moved to from its place, in µm. */
+  function translationOf(frames: { scene: Object3D }[], instance: number): number[] {
+    const matrix = grainBatch(frames)?.getMatrixAt(instance, new Matrix4()) ?? new Matrix4();
+    return new Vector3().setFromMatrixPosition(matrix).toArray();
+  }
+
+  function length(v: number[]): number {
+    return Math.hypot(...v);
+  }
+
+  function alphaOf(frames: { scene: Object3D }[], instance: number): number {
+    return grainBatch(frames)?.getColorAt(instance, new Vector4()).w ?? Number.NaN;
+  }
+
+  it("moves each Grain outward from the Microstructure's centre by the eased Explode amount", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    expect(length(translationOf(frames, 0))).toBe(0);
+
+    session.run({ type: "explode", amount: 0.5 });
+    session.tick(5);
+    viewer.render(session.view, 800, 600);
+
+    const centroid = bundle.grains[0]?.centroidUm ?? [];
+    translationOf(frames, 0).forEach((value, axis) =>
+      expect(value).toBeCloseTo(0.5 * ((centroid[axis] ?? NaN) - (centreUm[axis] ?? NaN)), 4),
+    );
+  });
+
+  it("moves the Selected Grain by the Pull-out and fades the rest to 30% opacity", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    expect(alphaOf(frames, 0)).toBe(1);
+
+    session.run({ type: "selectGrain", grainId: bundle.grains[1]?.id ?? null });
+    session.run({ type: "pullOut", offsetUm: [0, 0, 10] });
+    session.tick(5);
+    viewer.render(session.view, 800, 600);
+
+    translationOf(frames, 1).forEach((value, axis) => expect(value).toBeCloseTo([0, 0, 10][axis] ?? NaN, 4));
+    expect(length(translationOf(frames, 0))).toBe(0);
+    expect(alphaOf(frames, 1)).toBe(1);
+    expect(alphaOf(frames, 0)).toBeCloseTo(0.3, 6);
+
+    session.run({ type: "pullOut", offsetUm: [0, 0, 0] });
+    session.tick(5);
+    viewer.render(session.view, 800, 600);
+
+    expect(alphaOf(frames, 0)).toBeCloseTo(1, 4);
+  });
+
+  it("tells the Session the Microstructure's radius, to scale a drag", async () => {
+    const viewer = createViewer(recordingRenderer().renderer);
+
+    viewer.show(await fixtureBundle());
+
+    expect(viewer.radiusUm()).toBeCloseTo(Math.hypot(24, 25, 24) / 2, 6);
+  });
+});
