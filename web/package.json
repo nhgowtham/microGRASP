@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "prototype:hud-layout": "vite --open '/?variant=A&bundle=prototype-fixtures/synthetic_cubic_24x20x16.bundle'"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
