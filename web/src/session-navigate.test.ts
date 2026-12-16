@@ -198,6 +198,20 @@ describe("a double fist", () => {
 
     expect(types.filter((type) => type !== "orbit")).toEqual(["freeze", "unfreeze", "freeze", "unfreeze"]);
   });
+
+  it("is not a fist from each of two hands, however close together", () => {
+    // fists-from-two-hands.json: one hand makes a fist from 600 to 900 ms, the other from 1250
+    // to 1600 ms.
+    const steps = replayFixture("fists-from-two-hands.json");
+    const types = steps.flatMap(({ commands }) => commands.map(({ type }) => type));
+
+    expect(types.filter((type) => type !== "orbit" && type !== "zoom")).toEqual([
+      "freeze",
+      "unfreeze",
+      "freeze",
+      "unfreeze",
+    ]);
+  });
 });
 
 describe("an open hand changing to another Pose in Navigate", () => {

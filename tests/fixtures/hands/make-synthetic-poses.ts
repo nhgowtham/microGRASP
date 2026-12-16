@@ -624,3 +624,91 @@ const pinchAndDrag = (end: Shape, seed: number) =>
   );
 write("pick-pinch-and-drag.json", pinchAndDrag("openPalm", 44));
 write("pick-pinch-drag-then-v-sign.json", pinchAndDrag("vSign", 45));
+
+// Two hands, each with its own Poses: the presenter's second hand at the right of the camera image.
+const SECOND_WRIST_AT: [number, number] = [0.8, 0.8];
+
+// Frozen: one hand holds a fist from 400 to 2100 ms while the other makes a V-sign (600 to
+// 1000 ms) and a thumbs-up (1300 to 1700 ms), which must do nothing.
+write(
+  "frozen-v-sign-and-thumbs-up.json",
+  record(
+    [
+      { segments: [[null, 100], ["openPalm", 300], ["fist", 1700], ["openPalm", 400]] },
+      {
+        segments: [
+          [null, 100],
+          ["openPalm", 500],
+          ["vSign", 400],
+          ["openPalm", 300],
+          ["thumbsUp", 400],
+          ["openPalm", 800],
+        ],
+        wristAt: SECOND_WRIST_AT,
+      },
+    ],
+    61,
+  ),
+);
+
+// Frozen in Pick: one hand points at the Grain at the right of the view and pinches it at
+// 1200 ms, while the other holds a fist from 800 to 1800 ms; the pinch is dragged up by a fifth
+// of the image height from 1600 to 2000 ms, held, then let go into an open palm at 2300 ms.
+write(
+  "frozen-pinch-and-drag.json",
+  record(
+    [
+      {
+        segments: [
+          [null, 100],
+          ["point", 500],
+          ["point", 400, { dx: -0.33 }],
+          ["point", 200],
+          ["pinch", 400],
+          ["pinch", 400, { dy: -0.2 }],
+          ["pinch", 300],
+          ["openPalm", 400],
+        ],
+      },
+      { segments: [[null, 100], ["openPalm", 700], ["fist", 1000], ["openPalm", 900]], wristAt: SECOND_WRIST_AT },
+    ],
+    62,
+  ),
+);
+
+// A fist made by one hand (600 to 900 ms), then by the other (1250 to 1600 ms): within 700 ms,
+// but not one hand making a fist twice.
+write(
+  "fists-from-two-hands.json",
+  record(
+    [
+      { segments: [[null, 100], ["openPalm", 500], ["fist", 300], ["openPalm", 1300]] },
+      { segments: [[null, 100], ["openPalm", 1150], ["fist", 350], ["openPalm", 600]], wristAt: SECOND_WRIST_AT },
+    ],
+    63,
+  ),
+);
+
+// A pinch-and-drag let go into an open palm at 2400 ms, as the other hand comes into view at
+// 2200 ms and makes a V-sign from 2400 ms: the pinching hand never shows the V-sign.
+write(
+  "pick-pinch-drag-other-hand-v-sign.json",
+  record(
+    [
+      {
+        segments: [
+          [null, 100],
+          ["point", 500],
+          ["point", 400, { dx: -0.33 }],
+          ["point", 300],
+          ["pinch", 400],
+          ["pinch", 400, { dy: -0.2 }],
+          ["pinch", 300],
+          ["openPalm", 600],
+        ],
+      },
+      { segments: [[null, 2200], ["relaxed", 200], ["vSign", 600]], wristAt: SECOND_WRIST_AT },
+    ],
+    64,
+  ),
+);

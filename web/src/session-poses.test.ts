@@ -96,6 +96,18 @@ describe("a hand passing briefly through a Pose", () => {
   });
 });
 
+describe("a fist held with one hand while the other makes Poses", () => {
+  it("lets only the fist act: a V-sign and a thumbs-up made while frozen do nothing", () => {
+    // frozen-v-sign-and-thumbs-up.json: a fist from 400 to 2100 ms; the other hand makes a
+    // V-sign from 600 to 1000 ms and a thumbs-up from 1300 to 1700 ms.
+    const steps = replayFixture("frozen-v-sign-and-thumbs-up.json");
+    const types = steps.flatMap(({ commands }) => commands.map(({ type }) => type));
+
+    expect(types.filter((type) => type !== "orbit" && type !== "zoom")).toEqual(["freeze", "unfreeze"]);
+    expect(steps.every(({ view }) => view.mode === "navigate")).toBe(true);
+  });
+});
+
 describe("a held fist that the tracker loses for a moment", () => {
   it("stays frozen through the dropout and unfreezes only when the hand opens", () => {
     // fist-with-dropout.json: fist from 400 ms to about 1267 ms; no hand at 800 and 833 ms.

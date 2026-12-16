@@ -125,7 +125,8 @@ export interface Session {
   /**
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
-   * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
+   * time, and reset the camera too when the same hand makes its second fist within
+   * DOUBLE_FIST_WINDOW_MS;
    * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
    * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
@@ -136,8 +137,9 @@ export interface Session {
    * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
    * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
    * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
-   * Pose made in that time acts only once released and made again. A pinch in Pick that goes straight
-   * into a V-sign has its Pull-out put back to where it was when the pinch began. In Pick, a
+   * Pose made in that time acts only once released and made again; while frozen, likewise. A
+   * pinch in Pick whose hand goes straight into a V-sign has its Pull-out put back to where it
+   * was when the pinch began. In Pick, a
    * pinch held with a Selected Grain drags it: once the pinch has moved past a small slop, the
    * Pull-out follows it on the view. Two open palms Explode the Grains as they spread apart and
    * reassemble them as they come together (see explode.ts).
@@ -248,8 +250,8 @@ export function createSession(
   let dragLengthPx = 0;
   /** Whether a pointing finger, not the mouse, put the cursor where it is. */
   let cursorFromHand = false;
-  /** When the last fist that did not complete a double fist was made. */
-  let lastFistMs = -Infinity;
+  /** When each Presenter hand last made a fist that did not complete a double fist, by tracking id. */
+  const lastFistMsById = new Map<number, number>();
   let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
   let pinchWasHeld = false;
@@ -260,6 +262,8 @@ export function createSession(
   const deadIds = new Set<number>();
   /** The Pull-out when the pinch now held in Pick began, while there is one. */
   let pinchFromUm: [number, number, number] | null = null;
+  /** The tracking id of the hand whose pinch set pinchFromUm, or null if it was not in view. */
+  let pinchingId: number | null = null;
   /** The hand dragging the Selected Grain, where its pinch began, and whether it has moved off. */
   let drag: { id: number; from: [number, number]; moving: boolean } | null = null;
 
@@ -465,9 +469,14 @@ export function createSession(
       const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);
       view.poses = update.presenterPoses;
       const inCooldown = frame.timeMs < cooldownUntilMs;
+      /** The hands that made a fist in this frame, by tracking id. */
+      const fistMadeBy: number[] = [];
       update.presenterHands.forEach(({ id }, i) => {
         const pose = update.presenterPoses[i] ?? null;
         if (pose !== (heldById.get(id) ?? null)) {
+          if (pose === "fist") {
+            fistMadeBy.push(id);
+          }
           if (pose !== null && pose !== "fist" && inCooldown) {
             deadIds.add(id);
           } else {
@@ -480,33 +489,41 @@ export function createSession(
       const fistHeld = update.heldPoses.includes("fist");
       if (fistHeld && !view.frozen) {
         commands.push({ type: "freeze" });
-        const double = frame.timeMs - lastFistMs <= DOUBLE_FIST_WINDOW_MS;
-        if (double) {
-          commands.push({ type: "resetCamera" });
-        }
-        lastFistMs = double ? -Infinity : frame.timeMs;
       } else if (!fistHeld && view.frozen) {
         commands.push({ type: "unfreeze" });
       }
-      // A Pose first held during the cooldown is swallowed: holding it on does nothing more.
+      // A double fist is one hand making a fist twice, not a fist from each of two hands.
+      for (const id of fistMadeBy) {
+        const double = frame.timeMs - (lastFistMsById.get(id) ?? -Infinity) <= DOUBLE_FIST_WINDOW_MS;
+        if (double) {
+          commands.push({ type: "resetCamera" });
+          lastFistMsById.delete(id);
+        } else {
+          lastFistMsById.set(id, frame.timeMs);
+        }
+      }
+      // While frozen only the fist acts, and during the cooldown only the fist; a Pose first held
+      // then is swallowed: holding it on does nothing more.
+      const gated = inCooldown || fistHeld || view.frozen;
       const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
-      if (thumbsUpHeld && !thumbsUpWasHeld && !inCooldown) {
+      if (thumbsUpHeld && !thumbsUpWasHeld && !gated) {
         commands.push({ type: "snapshot" });
       }
       thumbsUpWasHeld = thumbsUpHeld;
       const pinchHeld = update.heldPoses.includes("pinch");
-      const pinchStarts = pinchHeld && !pinchWasHeld && !inCooldown;
+      const pinchStarts = pinchHeld && !pinchWasHeld && !gated;
       if (!pinchHeld && pinchFromUm !== null) {
         // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
-        if (update.presenterHands.some(({ shown }) => shown === "vSign")) {
+        if (update.presenterHands.some(({ id, shown }) => id === pinchingId && shown === "vSign")) {
           commands.push({ type: "pullOut", offsetUm: pinchFromUm });
         }
         pinchFromUm = null;
+        pinchingId = null;
         drag = null;
       }
       pinchWasHeld = pinchHeld;
       const vSignHeld = update.heldPoses.includes("vSign");
-      if (vSignHeld && !vSignWasHeld && !inCooldown) {
+      if (vSignHeld && !vSignWasHeld && !gated) {
         commands.push({ type: "nextMode" });
         cooldownUntilMs = frame.timeMs + MODE_COOLDOWN_MS;
       }
@@ -525,6 +542,7 @@ export function createSession(
         const pinching = update.presenterHands.find(
           ({ shown }, i) => shown === "pinch" && update.presenterPoses[i] === "pinch",
         );
+        pinchingId = update.presenterHands.find((_, i) => update.presenterPoses[i] === "pinch")?.id ?? null;
         drag =
           pinching === undefined
             ? null
