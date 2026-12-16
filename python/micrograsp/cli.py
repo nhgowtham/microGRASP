@@ -6,7 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from micrograsp.convert import convert
-from micrograsp.desktop import BUNDLED_WEB_APP, open_window, run_desktop
+from micrograsp.desktop import BUNDLED_WEB_APP, WindowUnavailable, open_window, run_desktop
 from micrograsp.gallery import GALLERY_FILE, write_gallery
 from micrograsp.info import describe
 from micrograsp.server import DEFAULT_PORT, default_cache_dir, make_server
@@ -125,9 +125,5 @@ def main() -> None:
             )
         try:
             run_desktop(helper, web_app, open_window)
-        except ImportError as error:
-            parser.exit(
-                1,
-                f"micrograsp desktop: {error}; install the desktop extra "
-                "(`uv sync --extra desktop`)\n",
-            )
+        except WindowUnavailable as error:
+            parser.exit(1, f"micrograsp desktop: {error}\n")

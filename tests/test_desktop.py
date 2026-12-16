@@ -4,11 +4,13 @@ The window itself (pywebview, Qt WebEngine) is the GUI boundary, so a fake windo
 it: it acts as the page would, fetching the web app and posting a dropped raw file to the helper.
 """
 
+import importlib.util
 import json
 import os
 import socket
 import subprocess
 import sys
+import types
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -16,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from micrograsp.desktop import run_desktop
+from micrograsp.desktop import WindowUnavailable, open_window, run_desktop, show_errors_in_dialog
 from micrograsp.server import DEFAULT_PORT, make_server
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "dream3d" / "synthetic_cubic_24x20x16.dream3d"
@@ -161,3 +163,106 @@ def test_the_desktop_command_says_when_the_helper_port_is_taken(tmp_path: Path) 
     assert result.returncode == 1
     assert str(DEFAULT_PORT) in result.stderr
     assert "micrograsp serve" in result.stderr
+
+
+class FakeWebview(types.ModuleType):
+    """Stands in for pywebview on Windows: records the window it is asked for."""
+
+    def __init__(self, renderer: str) -> None:
+        super().__init__("webview")
+        self.renderer = renderer
+        self.calls: list[tuple[str, Any]] = []
+
+    def create_window(self, title: str, url: str, **options: Any) -> None:
+        self.calls.append(("create_window", url))
+
+    def start(self, **options: Any) -> None:
+        self.calls.append(("start", options))
+
+
+def fake_pywebview_on_windows(monkeypatch: pytest.MonkeyPatch, renderer: str) -> FakeWebview:
+    """Pretend to be on Windows with pywebview finding the given WinForms renderer."""
+    webview = FakeWebview(renderer)
+    winforms = types.ModuleType("webview.platforms.winforms")
+    winforms.renderer = renderer  # pyright: ignore[reportAttributeAccessIssue]
+    platforms = types.ModuleType("webview.platforms")
+    platforms.winforms = winforms  # pyright: ignore[reportAttributeAccessIssue]
+    webview.platforms = platforms  # pyright: ignore[reportAttributeAccessIssue]
+    monkeypatch.setitem(sys.modules, "webview", webview)
+    monkeypatch.setitem(sys.modules, "webview.platforms", platforms)
+    monkeypatch.setitem(sys.modules, "webview.platforms.winforms", winforms)
+    monkeypatch.setattr(sys, "platform", "win32")
+    return webview
+
+
+def test_on_windows_the_window_uses_webview2(monkeypatch: pytest.MonkeyPatch) -> None:
+    webview = fake_pywebview_on_windows(monkeypatch, "edgechromium")
+
+    open_window("http://127.0.0.1:5000/")
+
+    assert webview.calls == [
+        ("create_window", "http://127.0.0.1:5000/"),
+        ("start", {"gui": "edgechromium"}),
+    ]
+
+
+def test_on_windows_without_webview2_the_window_says_what_to_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Without the WebView2 Runtime pywebview falls back to Internet Explorer: no webcam, no WebGL2.
+    webview = fake_pywebview_on_windows(monkeypatch, "mshtml")
+
+    with pytest.raises(WindowUnavailable, match="WebView2 Runtime"):
+        open_window("http://127.0.0.1:5000/")
+
+    assert webview.calls == []
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or importlib.util.find_spec("PyQt6") is not None,
+    reason="needs Linux without the desktop extra, or the real window would open",
+)
+def test_the_desktop_command_says_what_to_install_when_the_window_cannot_open(
+    tmp_path: Path,
+) -> None:
+    # pywebview is installed (a dev dependency) but Qt WebEngine (the desktop extra) is not.
+    command = Path(sys.executable).parent / "micrograsp"
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", DEFAULT_PORT))
+        except OSError:
+            pytest.skip(f"port {DEFAULT_PORT} is already in use on this machine")
+
+    result = subprocess.run(
+        [command, "desktop", "--web-app", make_web_app(tmp_path / "web")],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "XDG_CACHE_HOME": str(tmp_path / "cache")},
+        timeout=60,
+    )
+
+    assert result.returncode == 1
+    assert "uv sync --extra desktop" in result.stderr
+
+
+def test_without_a_console_an_error_the_app_prints_is_shown_in_a_dialog() -> None:
+    # The windowed Windows build has no stderr, so `micrograsp desktop`'s messages would vanish.
+    shown: list[str] = []
+
+    def fails() -> None:
+        sys.stderr.write("micrograsp desktop: cannot run the helper on 127.0.0.1:8737\n")
+        raise SystemExit(1)
+
+    with pytest.raises(SystemExit) as exit_info:
+        show_errors_in_dialog(fails, shown.append)
+
+    assert exit_info.value.code == 1
+    assert shown == ["micrograsp desktop: cannot run the helper on 127.0.0.1:8737"]
+
+
+def test_without_a_console_a_run_that_succeeds_shows_no_dialog() -> None:
+    shown: list[str] = []
+
+    show_errors_in_dialog(lambda: None, shown.append)
+
+    assert shown == []
