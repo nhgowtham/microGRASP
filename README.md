@@ -79,4 +79,6 @@ desktop/build-linux.sh
 
 It writes `build/desktop/microGRASP-<version>-linux-<arch>.tar.gz`. Unpack it anywhere and run
 `microGRASP/microGRASP`, or `microGRASP/install.sh` to add it to the desktop menu. The same program
-also runs the command line: `microGRASP/microGRASP convert sample.dream3d`.
+also runs the command line: `microGRASP/microGRASP convert sample.dream3d`. On X11, Qt needs the
+system's xcb-cursor library (`sudo apt install libxcb-cursor0` on Debian and Ubuntu); Wayland
+sessions need nothing extra.

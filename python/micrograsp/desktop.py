@@ -58,7 +58,10 @@ def run_desktop(helper: HelperServer, web_app: Path, show_window: Callable[[str]
 
 def open_window(page_url: str) -> None:
     """Show page_url in a window (Qt WebEngine: webcam and WebGL2 work); block until it closes."""
-    import webview  # Imported here: only the desktop app needs Qt.
+    # Imported here: only the desktop app needs Qt. Qt WebEngine first, so a missing one raises
+    # ImportError instead of pywebview falling back to a toolkit without webcam support.
+    import PyQt6.QtWebEngineWidgets  # noqa: F401  # pyright: ignore[reportMissingImports, reportUnusedImport]
+    import webview
 
     # pywebview leaves one of create_window's parameter types unannotated.
     webview.create_window(  # pyright: ignore[reportUnknownMemberType]
