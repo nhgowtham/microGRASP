@@ -18,4 +18,19 @@ export const strings = {
     `on this computer and drop it again, or convert it to a Bundle with ` +
     `\`micrograsp convert ${fileName}\` and drop the Bundle folder.`,
   helperRefused: (fileName: string, reason: string) => `Could not convert ${fileName}: ${reason}`,
+  // Legend and IPF key
+  colourModeNames: {
+    ipfX: "IPF X",
+    ipfY: "IPF Y",
+    ipfZ: "IPF Z",
+    phase: "Phase",
+    random: "Random",
+  },
+  legendTitle: (colourModeName: string) => `Colour: ${colourModeName}`,
+  ipfLegendNote: (sampleAxis: string) =>
+    `Each Grain shows the crystal direction parallel to the sample ${sampleAxis} axis.`,
+  phaseLabel: (phase: number, laueGroup: string) => `Phase ${phase} (${laueGroup})`,
+  randomLegendNote: "Random colours, only to tell neighbouring Grains apart.",
+  ipfKeyCaption: (laueGroup: string) => `IPF key, Laue group ${laueGroup}`,
+  colourModeKeyHint: "Press C to change the colouring.",
 } as const;

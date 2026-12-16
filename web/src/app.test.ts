@@ -1,11 +1,18 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mountApp, type AppDependencies } from "./app";
 import { HELPER_URL } from "./helper";
 
-// import.meta.dirname, as jsdom gives import.meta.url a non-file scheme.
-const FIXTURE_DIR = `${import.meta.dirname}/../../tests/fixtures/bundles/synthetic_cubic_24x20x16.bundle/`;
+// jsdom gives modules an http: import.meta.url, so the fixture is found from web/, where vitest runs.
+const FIXTURE_DIR = resolve("../tests/fixtures/bundles/synthetic_cubic_24x20x16.bundle") + "/";
+
+/** A fetch that serves the fixture Bundle (one cubic phase) for any URL. */
+const fixtureFetch: typeof fetch = (input) => {
+  const name = String(input).slice(String(input).lastIndexOf("/") + 1);
+  return Promise.resolve(new Response(new Uint8Array(readFileSync(FIXTURE_DIR + name))));
+};
 
 /** No WebGL in tests: a renderer that draws nothing. */
 const pageDependencies = (overrides: Partial<AppDependencies> = {}): AppDependencies => ({
@@ -88,13 +95,44 @@ describe("mountApp", () => {
   });
 });
 
+describe("the legend", () => {
+  it("follows the colour-mode key through all five modes, with the IPF key always shown", async () => {
+    const root = document.createElement("div");
+    mountApp(root, pageDependencies({ search: "?bundle=talk/cubic.bundle", fetchFile: fixtureFetch }));
+    await expect.poll(() => root.querySelector("[role=status]")?.textContent).toMatch(/dream3d/);
+    const legend = (): string => root.querySelector(".legend")?.textContent ?? "";
+    const ipfKeyCaption = (): string =>
+      [...root.querySelectorAll(".legend figure")]
+        .filter((figure) => figure.querySelector("img")?.getAttribute("src")?.includes("m-3m"))
+        .map((figure) => figure.textContent)
+        .join();
+
+    const seen: { legend: string; key: string }[] = [];
+    for (let press = 0; press < 5; press += 1) {
+      seen.push({ legend: legend(), key: ipfKeyCaption() });
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }));
+    }
+
+    expect(seen.map(({ legend }) => legend)).toEqual([
+      expect.stringMatching(/IPF Z.*sample Z/),
+      expect.stringMatching(/Phase.*Phase 1/),
+      expect.stringMatching(/Random/),
+      expect.stringMatching(/IPF X.*sample X/),
+      expect.stringMatching(/IPF Y.*sample Y/),
+    ]);
+    for (const { key } of seen) {
+      expect(key).toMatch(/IPF key.*m-3m/);
+    }
+  });
+});
+
 /** Drop files onto element the way a browser does, as file entries of the drop's items. */
 function dropFiles(element: HTMLElement, files: File[]): void {
   const drop = new Event("drop", { bubbles: true, cancelable: true });
   const items = files.map((file) => ({
     webkitGetAsEntry: () => ({
       isFile: true,
-      file: (resolve: (file: File) => void) => resolve(file),
+      file: (deliver: (file: File) => void) => deliver(file),
     }),
   }));
   Object.defineProperty(drop, "dataTransfer", { value: { items } });

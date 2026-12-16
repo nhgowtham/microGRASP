@@ -42,6 +42,7 @@ function fixtureFiles(prefix: string): Record<string, Uint8Array> {
 
 function expectFixtureBundle(bundle: Bundle): void {
   expect(bundle.sourceFile).toBe(table.metadata.source_file);
+  expect(bundle.phases).toEqual([{ id: 1, laueGroup: "m-3m" }]);
   expect(bundle.grains.map((grain) => grain.id)).toEqual(table.grains.map((grain) => grain.id));
   expect(bundle.grains[0]?.colours.ipfZ).toEqual(table.grains[0]?.colours.ipf_z);
   expect([...bundle.meshes.keys()].sort((a, b) => a - b)).toEqual(

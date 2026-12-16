@@ -1,7 +1,16 @@
 """Orientation conventions (conversions into the ADR 0002 quaternion) and IPF colours."""
 
+import struct
+import sys
+import zlib
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
+
+# The eleven Laue groups by their Hermann-Mauguin symbol, as orix names them.
+LAUE_GROUP_NAMES = ("-1", "2/m", "mmm", "4/m", "4/mmm", "-3", "-3m", "6/m", "6/mmm", "m-3", "m-3m")
 
 
 def quaternions_from_bunge_euler(euler_rad: npt.NDArray[np.floating]) -> npt.NDArray[np.float64]:
@@ -57,17 +66,10 @@ def ipf_colours(
     """
     # orix is imported here, not at module level, so the CLI starts without loading it.
     from orix.plot import IPFColorKeyTSL
-    from orix.quaternion import Orientation, symmetry
+    from orix.quaternion import Orientation
     from orix.vector import Vector3d
 
-    laue_groups = {
-        group.name: group
-        for group in (
-            symmetry.Ci, symmetry.C2h, symmetry.D2h, symmetry.C4h, symmetry.D4h, symmetry.S6,
-            symmetry.D3d, symmetry.C6h, symmetry.D6h, symmetry.Th, symmetry.Oh,
-        )
-    }  # fmt: skip
-    group = laue_groups[laue_group]
+    group = _laue_group(laue_group)
     # orix quaternions use P = +1: the same rotation has the opposite vector part (ADR 0002).
     # orix's hint says tuple[Symmetry, Symmetry], but its docs and code take one Symmetry.
     orientations = Orientation(
@@ -77,3 +79,79 @@ def ipf_colours(
     direction = {"x": Vector3d.xvector(), "y": Vector3d.yvector(), "z": Vector3d.zvector()}
     key = IPFColorKeyTSL(group, direction=direction[sample_direction])
     return np.asarray(key.orientation2color(orientations), dtype=np.float64)
+
+
+def ipf_key_rgba(laue_group: str, width_px: int) -> npt.NDArray[np.uint8]:
+    """Draw the TSL IPF colour key of a Laue group: its fundamental sector in stereographic
+    projection, coloured as ipf_colours colours the crystal direction at each pixel.
+
+    Returns (H, W, 4) uint8 RGBA, row 0 at the top (largest projected y); pixels outside the
+    sector are transparent. H follows from the sector's aspect ratio.
+    """
+    from orix.plot import DirectionColorKeyTSL
+    from orix.projections import InverseStereographicProjection, StereographicProjection
+    from orix.sampling import sample_S2  # pyright: ignore[reportUnknownVariableType]
+    from orix.vector import Vector3d
+
+    group = _laue_group(laue_group)
+    sector = group.fundamental_sector
+    # The sector's extent, from directions sampled densely inside it.
+    sampled = sample_S2(0.25)
+    x, y = StereographicProjection().vector2xy(Vector3d(sampled[sampled <= sector]))
+    x_min, x_max, y_min, y_max = float(x.min()), float(x.max()), float(y.min()), float(y.max())
+    unit_per_px = (x_max - x_min) / width_px
+    height_px = round((y_max - y_min) / unit_per_px)
+    # Pixel centres, row 0 at the top.
+    columns, rows = np.meshgrid(np.arange(width_px), np.arange(height_px))
+    pixel_x = x_min + (columns.ravel() + 0.5) * unit_per_px
+    pixel_y = y_max - (rows.ravel() + 0.5) * unit_per_px
+    directions = InverseStereographicProjection().xy2vector(pixel_x, pixel_y)
+    in_sector = np.asarray(directions <= sector) & (np.hypot(pixel_x, pixel_y) <= 1)
+    rgb = DirectionColorKeyTSL(group).direction2color(directions)
+    rgba = np.zeros((height_px * width_px, 4), dtype=np.uint8)
+    rgba[in_sector, :3] = np.round(np.clip(rgb[in_sector], 0, 1) * 255).astype(np.uint8)
+    rgba[in_sector, 3] = 255
+    return rgba.reshape(height_px, width_px, 4)
+
+
+def write_ipf_keys(folder: Path, width_px: int = 200) -> None:
+    """Write the IPF key of every Laue group as `<symbol>.png` (with "/" as "_") into folder."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in LAUE_GROUP_NAMES:
+        png = _png_from_rgba(ipf_key_rgba(name, width_px))
+        (folder / f"{name.replace('/', '_')}.png").write_bytes(png)
+
+
+def _png_from_rgba(rgba: npt.NDArray[np.uint8]) -> bytes:
+    """Encode (H, W, 4) uint8 RGBA as an 8-bit RGBA PNG (no filtering)."""
+    height_px, width_px = rgba.shape[:2]
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    # Each scanline starts with filter type 0 (none).
+    scanlines = b"".join(b"\x00" + row.tobytes() for row in rgba)
+    header = struct.pack(">IIBBBBB", width_px, height_px, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(scanlines, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _laue_group(name: str) -> Any:
+    """The orix Symmetry of a Laue group, by its symbol (one of LAUE_GROUP_NAMES)."""
+    from orix.quaternion import symmetry
+
+    groups = (
+        symmetry.Ci, symmetry.C2h, symmetry.D2h, symmetry.C4h, symmetry.D4h, symmetry.S6,
+        symmetry.D3d, symmetry.C6h, symmetry.D6h, symmetry.Th, symmetry.Oh,
+    )  # fmt: skip
+    return next(group for group in groups if group.name == name)
+
+
+if __name__ == "__main__":
+    # Regenerate the web app's IPF key images: python -m micrograsp.orient web/src/ipf-keys
+    write_ipf_keys(Path(sys.argv[1]))
