@@ -48,6 +48,13 @@ function expectFixtureBundle(bundle: Bundle): void {
   expect([...bundle.meshes.keys()].sort((a, b) => a - b)).toEqual(
     table.grains.map((grain) => grain.id).sort((a, b) => a - b),
   );
+  // The grain-ID volume, decoded from zstd: x varies fastest, then y, then z. Grain IDs at
+  // (z, y, x) as Python's zstandard and numpy read the fixture's ids.bin.
+  const idAt = (z: number, y: number, x: number) => bundle.idVolume[(z * 20 + y) * 24 + x];
+  expect(bundle.idVolume).toHaveLength(16 * 20 * 24);
+  expect([idAt(8, 2, 3), idAt(8, 10, 12), idAt(3, 5, 18), idAt(12, 15, 4), idAt(15, 10, 12)]).toEqual([
+    15, 3, 19, 12, 2,
+  ]);
   // Every decoded vertex lies inside the Microstructure's box (give or take one voxel, which
   // surface nets and smoothing may stray by), so the meshopt streams decoded to positions in µm.
   const [nz = 0, ny = 0, nx = 0] = table.metadata.id_volume.shape_zyx;

@@ -15,7 +15,7 @@ const FIXTURE_DIR = fileURLToPath(
 );
 
 async function fixtureBundle() {
-  const files = ["grains.json", "scene.glb"].map(
+  const files = ["grains.json", "ids.bin", "scene.glb"].map(
     (name) => new File([readFileSync(FIXTURE_DIR + name)], name),
   );
   return loadBundleFromFiles(files);
