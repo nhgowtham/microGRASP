@@ -72,3 +72,23 @@ describe("moving an open hand in Navigate", () => {
     expect(cameraAt(steps, 1400).azimuthRad - start).toBeCloseTo(sentByEnd, 1);
   });
 });
+
+describe("an open hand held still in Navigate, with tremor and sway", () => {
+  // navigate-tremor.json: an open palm from 100 to 2600 ms, held still with four times the
+  // usual tremor on top of a slow sway of about a hundredth of the image width.
+  const steps = replayFixture("navigate-tremor.json");
+
+  it("does not move the camera noticeably", () => {
+    const start = cameraAt(steps, 0);
+    const moved = steps.map(({ view }) => ({
+      azimuthRad: Math.abs(view.camera.azimuthRad - start.azimuthRad),
+      polarRad: Math.abs(view.camera.polarRad - start.polarRad),
+      distanceRel: Math.abs(view.camera.distanceRel - start.distanceRel),
+    }));
+
+    expect(steps.some(({ view }) => view.poses[0] === "openPalm")).toBe(true);
+    expect(Math.max(...moved.map((m) => m.azimuthRad))).toBeLessThan(0.5 * DEG);
+    expect(Math.max(...moved.map((m) => m.polarRad))).toBeLessThan(0.5 * DEG);
+    expect(Math.max(...moved.map((m) => m.distanceRel))).toBeLessThan(0.01);
+  });
+});

@@ -29,7 +29,7 @@ export interface Navigator {
 /** Moving the hand by one image height orbits the camera by this much. */
 const ORBIT_RAD_PER_IMAGE_HEIGHT = Math.PI;
 /** Wrist motion slower than this, in image heights per second, is tremor or sway. */
-const ORBIT_DEAD_ZONE_IMAGE_HEIGHTS_PER_S = 0.1;
+const ORBIT_DEAD_ZONE_IMAGE_HEIGHTS_PER_S = 0.15;
 
 const WRIST = 0;
 

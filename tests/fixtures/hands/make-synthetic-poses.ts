@@ -317,3 +317,6 @@ write(
     21,
   ),
 );
+
+// An open palm held still for 2.5 s with four times the usual tremor, on top of the slow sway.
+write("navigate-tremor.json", record([{ segments: [[null, 100], ["openPalm", 2500]] }], 22, 4 * TREMOR));
