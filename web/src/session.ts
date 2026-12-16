@@ -123,6 +123,11 @@ export interface Session {
   /** Apply one Command, whatever input it came from. */
   run(command: Command): void;
   /**
+   * Start on a Microstructure just shown, however it was opened: reset everything but the
+   * camera, as a step through the Gallery does.
+   */
+  showNewMicrostructure(): void;
+  /**
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
    * time, and reset the camera too when the same hand makes its second fist within
@@ -464,6 +469,9 @@ export function createSession(
       return [command];
     },
     run: apply,
+    showNewMicrostructure() {
+      Object.assign(view, grainViewOfNewMicrostructure());
+    },
     handleHands(frame) {
       view.hands = presenterHands(frame);
       const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);

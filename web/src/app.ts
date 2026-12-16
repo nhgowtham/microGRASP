@@ -98,6 +98,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       if (thisOpen !== latestOpen) {
         return;
       }
+      // A dropped, linked or converted Bundle starts clean, as a Gallery step does.
+      session.showNewMicrostructure();
       viewer.show(bundle);
       legend.show(bundle, session.view.colourMode);
       shown = bundle;
