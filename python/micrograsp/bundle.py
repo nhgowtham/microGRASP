@@ -1,4 +1,5 @@
-"""Bundle writer: the grain table (grains.json) and the zstd-compressed ID volume (ids.bin)."""
+"""Bundle writer: the grain table (grains.json), the zstd-compressed ID volume (ids.bin) and the
+Grain meshes (scene.glb)."""
 
 import json
 from importlib.metadata import version
@@ -8,8 +9,10 @@ from typing import Any
 import numpy as np
 import zstandard
 
+from micrograsp.mesh import mesh_grains
 from micrograsp.model import GrainMap, measure_grains
 from micrograsp.orient import bunge_euler_from_quaternions
+from micrograsp.scene import write_scene
 
 BUNDLE_FORMAT_VERSION = 1
 ORIENTATION_CONVENTION = (
@@ -63,3 +66,4 @@ def write_bundle(grain_map: GrainMap, bundle_dir: Path, source_name: str) -> Non
     (bundle_dir / "grains.json").write_text(json.dumps(document, indent=1))
     id_bytes = grain_map.ids.astype("<u2").tobytes(order="C")
     (bundle_dir / "ids.bin").write_bytes(zstandard.ZstdCompressor().compress(id_bytes))
+    write_scene(mesh_grains(grain_map), grain_map.grain_ids, bundle_dir / "scene.glb")
