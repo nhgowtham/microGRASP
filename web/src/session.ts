@@ -1,10 +1,11 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
  * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
- * colour-mode key and the arrow keys that step through the Gallery; hand frames from the
- * tracker arrive here later.
+ * colour-mode key and the arrow keys that step through the Gallery, and keeps the Presenter
+ * hands of each hand frame from the tracker.
  */
 import type { ColourMode } from "./bundle";
+import { presenterHands, type HandFrame, type Hands } from "./hands";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
 export type MouseInput =
@@ -62,6 +63,8 @@ export interface ViewState {
   explodeAmount: number;
   pullOutOffsetUm: [number, number, number];
   slicePlane: SlicePlane | null;
+  /** The hands of the latest hand frame: Presenter hands, and ignored ones to mark. */
+  hands: Hands;
 }
 
 export interface Session {
@@ -72,6 +75,8 @@ export interface Session {
   handleKey(input: KeyInput): Command[];
   /** Apply one Command, whatever input it came from. */
   run(command: Command): void;
+  /** Take one hand frame from the tracker, keeping only its Presenter hands. */
+  handleHands(frame: HandFrame): void;
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -97,8 +102,11 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
   ArrowLeft: { type: "previousMicrostructure" },
 };
 
-/** The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. */
-function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode"> {
+/**
+ * The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. The
+ * camera, colour mode and tracked hands carry over.
+ */
+function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode" | "hands"> {
   return {
     highlightedGrainId: null,
     selectedGrainId: null,
@@ -118,6 +126,7 @@ export function createSession(): Session {
     camera: isometricCamera(),
     colourMode: "ipfZ",
     ...grainViewOfNewMicrostructure(),
+    hands: { presenter: [], ignored: [] },
   };
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
@@ -205,6 +214,9 @@ export function createSession(): Session {
       return [command];
     },
     run: apply,
+    handleHands(frame) {
+      view.hands = presenterHands(frame);
+    },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);
       const camera = view.camera;

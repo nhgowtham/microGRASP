@@ -1,8 +1,10 @@
 import { BUNDLE_FILE_NAMES, BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
 import { openGallery, type Gallery } from "./gallery";
+import { TrackerError, type HandFrame } from "./hands";
 import { loadBundleFromHelper } from "./helper";
 import { createLegend } from "./legend";
-import { createSession } from "./session";
+import { createHandOverlay } from "./overlay";
+import { createSession, type Session } from "./session";
 import { strings } from "./strings";
 import { createViewer, type FrameRenderer } from "./viewer";
 
@@ -15,6 +17,11 @@ export interface AppDependencies {
    */
   search: string;
   fetchFile?: typeof fetch;
+  /**
+   * Start the webcam hand tracker, which calls onFrame with each hand frame; rejects with a
+   * TrackerError if it cannot start. Absent: no hand tracking.
+   */
+  startTracker?(onFrame: (frame: HandFrame) => void): Promise<void>;
 }
 
 /**
@@ -44,6 +51,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   const legend = createLegend();
   root.append(legend.element);
   let shown: Bundle | null = null;
+  startHandTracking(root, session, dependencies.startTracker);
 
   let gallery: Gallery | null = null;
   // Counts opens, so a slow load finishing after a newer one has started is not shown.
@@ -155,6 +163,42 @@ function isRawFile(files: readonly File[]): boolean {
   const [only] = files;
   const name = only?.name.toLowerCase() ?? "";
   return files.length === 1 && !name.endsWith(".zip") && !BUNDLE_FILE_NAMES.includes(name);
+}
+
+/** Show the hand overlay and feed hand frames to the Session; say so if tracking cannot start. */
+function startHandTracking(
+  root: HTMLElement,
+  session: Session,
+  startTracker: AppDependencies["startTracker"],
+): void {
+  if (startTracker === undefined) {
+    return;
+  }
+  const overlay = createHandOverlay();
+  const cameraStatus = document.createElement("p");
+  cameraStatus.className = "camera-status";
+  cameraStatus.setAttribute("role", "alert");
+  root.append(overlay.element, cameraStatus);
+  startTracker((frame) => {
+    session.handleHands(frame);
+    overlay.draw(session.view.hands);
+  }).catch((error: unknown) => {
+    cameraStatus.textContent = trackerMessage(error);
+  });
+}
+
+function trackerMessage(error: unknown): string {
+  if (!(error instanceof TrackerError)) {
+    return strings.trackerFailed(String(error));
+  }
+  switch (error.failure) {
+    case "cameraRefused":
+      return strings.cameraRefused;
+    case "noCamera":
+      return strings.noCamera;
+    case "trackerFailed":
+      return strings.trackerFailed(error.detail);
+  }
 }
 
 /** The files among dropped entries, looking one level into dropped folders (a Bundle folder). */

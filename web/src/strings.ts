@@ -20,6 +20,14 @@ export const strings = {
   previousMicrostructure: "the previous Microstructure",
   galleryPosition: (sourceFile: string, position: number, size: number) =>
     `${sourceFile} (${position} of ${size}; arrow keys for the next or previous one)`,
+  cameraRefused:
+    "Camera access was refused, so hand tracking is off. The mouse still works; allow the " +
+    "camera for this page and reload to use your hands.",
+  noCamera: "No camera was found, so hand tracking is off. The mouse still works.",
+  trackerFailed: (reason: string) =>
+    `Hand tracking could not start (${reason}). The mouse still works.`,
+  handIgnoredTooSmall: "Hand ignored: too far from the camera",
+  handIgnoredExtra: "Hand ignored: only two hands count",
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
   helperNotRunning: (fileName: string) =>
     `${fileName} is a raw file, which the web app cannot read by itself. Run \`micrograsp serve\` ` +
