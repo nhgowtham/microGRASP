@@ -6,6 +6,10 @@ import { createHud } from "./hud";
 const silentRenderer: AppDependencies["createRenderer"] = () => ({
   setSize: () => undefined,
   render: () => undefined,
+  getPixelRatio: () => 1,
+  setPixelRatio: () => undefined,
+  setClearAlpha: () => undefined,
+  toPng: () => Promise.resolve(new Blob([], { type: "image/png" })),
 });
 
 describe("the Mode badge", () => {

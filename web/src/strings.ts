@@ -42,6 +42,7 @@ export const strings = {
     `Rehearsal: recording your hands (${misfireCount} misfire${misfireCount === 1 ? "" : "s"} ` +
     `marked). Press M to mark a misfire, R to stop and save.`,
   rehearsalSaved: (fileName: string) => `Rehearsal saved as ${fileName}.`,
+  snapshotFailed: (reason: string) => `The snapshot could not be saved (${reason}).`,
   // Reading a rehearsal recording back
   recordingNotRecognised: "This is not a microGRASP hand recording.",
   recordingTooNew: (recordingVersion: number, viewerVersion: number) =>
