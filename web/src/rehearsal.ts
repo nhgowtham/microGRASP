@@ -6,7 +6,7 @@
  */
 import type { HandFrame, TrackedHand } from "./hands";
 import type { Command, Session, ViewState } from "./session";
-import { strings } from "./strings";
+import { strings } from "./strings.ts";
 
 const FORMAT = "micrograsp-hand-recording";
 /** The newest recording format version this viewer reads. */
