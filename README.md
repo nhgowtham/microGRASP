@@ -47,3 +47,30 @@ refused, so other sites you have open cannot send it files.
 ```sh
 uv run micrograsp serve
 ```
+
+The hand model (MediaPipe's `hand_landmarker.task`, Apache 2.0) ships with the web app, so hand
+tracking needs no internet: `pnpm dev` and `pnpm build` fetch it once into `web/models/` and check
+its hash (`pnpm fetch-model`).
+
+## Desktop app (Linux)
+
+The desktop app shows the same web app in a window (pywebview with Qt WebEngine, so the webcam and
+WebGL2 work) and runs the local helper itself, so raw files dragged into the window are converted
+and shown. It serves the page on `http://127.0.0.1` at a free port; the helper takes 127.0.0.1:8737,
+so close any running `micrograsp serve` first. From a checkout:
+
+```sh
+(cd web && pnpm build)
+uv sync --extra desktop
+uv run micrograsp desktop --web-app web/dist
+```
+
+Build the Linux package (a folder with the app and Qt, about 1.2 GB unpacked) with:
+
+```sh
+desktop/build-linux.sh
+```
+
+It writes `build/desktop/microGRASP-<version>-linux-<arch>.tar.gz`. Unpack it anywhere and run
+`microGRASP/microGRASP`, or `microGRASP/install.sh` to add it to the desktop menu. The same program
+also runs the command line: `microGRASP/microGRASP convert sample.dream3d`.

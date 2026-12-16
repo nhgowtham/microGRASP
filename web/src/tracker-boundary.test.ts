@@ -18,3 +18,14 @@ describe("the tracker adapter", () => {
     expect(touching).toEqual(["./tracker.ts"]);
   });
 });
+
+describe("the hand model", () => {
+  it("ships with the app, so hands are tracked offline in the desktop app", () => {
+    const fromTheInternet = Object.entries(sources)
+      .filter(([, text]) => /https?:\/\/[^"'`\s]*\.task\b/.test(text))
+      .map(([path]) => path);
+
+    expect(fromTheInternet).toEqual([]);
+    expect(sources["./tracker.ts"]).toMatch(/from "\.\.\/models\/hand_landmarker\.task\?url"/);
+  });
+});

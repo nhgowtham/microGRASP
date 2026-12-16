@@ -20,10 +20,17 @@ dependencies = [
 [project.scripts]
 micrograsp = "micrograsp.cli:main"
 
+[project.optional-dependencies]
+desktop = [
+    "pywebview[qt]>=6.2",
+]
+
 [dependency-groups]
 dev = [
+    "pyinstaller>=6.11",
     "pyright>=1.1.390",
     "pytest>=8.3",
+    "pywebview>=6.2",
     "ruff>=0.8",
     "types-pyyaml>=6.0.12.20261216",
 ]

@@ -5,10 +5,11 @@
   "type": "module",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "pnpm fetch-model && vite",
+    "build": "pnpm fetch-model && tsc --noEmit && vite build",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "fetch-model": "node scripts/fetch-hand-model.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
