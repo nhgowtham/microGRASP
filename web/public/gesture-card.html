@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>microGRASP gesture card</title>
+    <style>
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        max-width: 277mm;
+        margin: 0 auto;
+        padding: 0;
+        color: #111;
+        background: #fff;
+        font: 10pt/1.3 system-ui, sans-serif;
+      }
+
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 4mm;
+        border-bottom: 2px solid #111;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 18pt;
+      }
+
+      header p {
+        margin: 0;
+      }
+
+      .modes {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4mm;
+      }
+
+      section {
+        padding: 3mm 4mm;
+        border: 2px solid var(--colour, #111);
+        border-radius: 3mm;
+        break-inside: avoid;
+      }
+
+      h2 {
+        margin: 0 0 2mm;
+        font-size: 13pt;
+        color: var(--colour, #111);
+      }
+
+      .navigate {
+        --colour: #0277bd;
+      }
+
+      .pick {
+        --colour: #c77800;
+      }
+
+      .slice {
+        --colour: #9c27b0;
+      }
+
+      .every,
+      .keys {
+        margin-top: 3mm;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th,
+      td {
+        padding: 1mm 1.5mm 1mm 0;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      th {
+        width: 42%;
+        font-weight: 700;
+      }
+
+      .two-columns th {
+        width: 30%;
+      }
+
+      tr + tr > * {
+        border-top: 1px solid #ddd;
+      }
+
+      .two-columns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 6mm;
+      }
+
+      kbd {
+        padding: 0 1mm;
+        border: 1px solid #999;
+        border-radius: 1mm;
+        font: inherit;
+      }
+
+      .note {
+        margin: 2mm 0 0;
+        font-size: 9pt;
+        color: #444;
+      }
+
+      @media screen {
+        body {
+          margin: 1rem auto;
+          padding: 0 1rem;
+        }
+      }
+
+      @media print {
+        .no-print {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>microGRASP gestures</h1>
+      <p>
+        One hand or two, within about 2 m of the camera. A Pose counts once held for a moment.
+        <button class="no-print" type="button" onclick="window.print()">Print</button>
+      </p>
+    </header>
+
+    <section class="every">
+      <h2>In every Mode</h2>
+      <div class="two-columns">
+        <table>
+          <tr>
+            <th>V-sign</th>
+            <td>Next Mode: Navigate → Pick → Slice → Navigate</td>
+          </tr>
+          <tr>
+            <th>Fist, held</th>
+            <td>Freeze the view; open the hand to go on</td>
+          </tr>
+        </table>
+        <table>
+          <tr>
+            <th>Two fists in quick succession</th>
+            <td>Reset the camera to the starting view</td>
+          </tr>
+          <tr>
+            <th>Thumbs up</th>
+            <td>Save a snapshot (PNG, transparent background)</td>
+          </tr>
+        </table>
+      </div>
+      <p class="note">
+        Just after a V-sign changes the Mode, only a fist acts: make the next Pose afresh. The Mode
+        badge at the top shows the Mode in its colour.
+      </p>
+    </section>
+
+    <div class="modes">
+      <section class="navigate">
+        <h2>Navigate</h2>
+        <table>
+          <tr>
+            <th>One open palm, moved</th>
+            <td>Orbit the camera</td>
+          </tr>
+          <tr>
+            <th>One open palm, turned about the wrist</th>
+            <td>Spin the view about the vertical</td>
+          </tr>
+          <tr>
+            <th>Two open palms, apart / together</th>
+            <td>Zoom in / out</td>
+          </tr>
+          <tr>
+            <th>Quick sweep of an open palm to your right / left</th>
+            <td>Next / previous Microstructure in the Gallery</td>
+          </tr>
+        </table>
+      </section>
+
+      <section class="pick">
+        <h2>Pick</h2>
+        <table>
+          <tr>
+            <th>Point</th>
+            <td>Highlight the Grain under your fingertip</td>
+          </tr>
+          <tr>
+            <th>Pinch (while pointing)</th>
+            <td>Select the Highlighted Grain and show its info card; over the background, select none</td>
+          </tr>
+          <tr>
+            <th>Pinch and drag</th>
+            <td>Pull the Selected Grain out; selecting another Grain puts it back</td>
+          </tr>
+          <tr>
+            <th>Two open palms, apart / together</th>
+            <td>Explode the Grains / put them back together</td>
+          </tr>
+        </table>
+        <p class="note">A pinch that goes straight into a V-sign puts the Pull-out back.</p>
+      </section>
+
+      <section class="slice">
+        <h2>Slice</h2>
+        <table>
+          <tr>
+            <th>One open palm, raised / lowered</th>
+            <td>Move the Slice plane along its normal</td>
+          </tr>
+          <tr>
+            <th>One open palm, tilted clockwise</th>
+            <td>Turn the plane: horizontal (Z) → X section → Y section → Z</td>
+          </tr>
+        </table>
+        <p class="note">
+          The Cap shows the Grains on the cut. Make the palm again to pick the plane up where you
+          left it.
+        </p>
+      </section>
+    </div>
+
+    <section class="keys">
+      <h2>Mouse and keys</h2>
+      <div class="two-columns">
+        <table>
+          <tr>
+            <th>Drag / scroll</th>
+            <td>Orbit / zoom</td>
+          </tr>
+          <tr>
+            <th>Click (Pick Mode)</th>
+            <td>Select the Grain under the mouse</td>
+          </tr>
+          <tr>
+            <th><kbd>V</kbd></th>
+            <td>Next Mode</td>
+          </tr>
+          <tr>
+            <th><kbd>←</kbd> <kbd>→</kbd></th>
+            <td>Previous / next Microstructure</td>
+          </tr>
+        </table>
+        <table>
+          <tr>
+            <th><kbd>C</kbd></th>
+            <td>Change the colouring (IPF X, Y, Z, Phase, Random)</td>
+          </tr>
+          <tr>
+            <th><kbd>S</kbd></th>
+            <td>Snapshot</td>
+          </tr>
+          <tr>
+            <th><kbd>H</kbd></th>
+            <td>Tutorial</td>
+          </tr>
+          <tr>
+            <th><kbd>R</kbd> / <kbd>M</kbd></th>
+            <td>Rehearsal: record your hands / mark a misfire</td>
+          </tr>
+        </table>
+      </div>
+    </section>
+  </body>
+</html>
