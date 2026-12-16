@@ -40,7 +40,7 @@ There are four ways to open one:
 
   The helper converts the file on your computer (on 127.0.0.1:8737) and caches the Bundle, so a
   file opened before appears at once. It only answers the microGRASP web app itself (pages on
-  https://nhgowtham.github.io, and on http://localhost or http://127.0.0.1); other web sites you
+  http://localhost or http://127.0.0.1); other web sites you
   have open cannot send it files. Without the helper, the page says how to convert the file.
 - **The desktop app** (Linux and Windows) runs the helper itself, so raw files dragged into its
   window are converted and shown. See the README for installing it.
