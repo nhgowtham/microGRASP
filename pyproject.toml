@@ -6,7 +6,11 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "h5py>=3.16.0",
+    "numpy>=2.4.6",
+    "zstandard>=0.26.0",
+]
 
 [project.scripts]
 micrograsp = "micrograsp.cli:main"
@@ -36,10 +40,10 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.pyright]
 include = ["python", "tests"]
-pythonVersion = "3.11"
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
+extraPaths = ["python"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

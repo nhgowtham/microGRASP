@@ -2,6 +2,9 @@
 
 import argparse
 from importlib.metadata import version
+from pathlib import Path
+
+from micrograsp.convert import convert
 
 
 def main() -> None:
@@ -10,4 +13,18 @@ def main() -> None:
     parser.add_argument(
         "--version", action="version", version=f"micrograsp {version('micrograsp')}"
     )
-    parser.parse_args()
+    commands = parser.add_subparsers(dest="command")
+    convert_parser = commands.add_parser(
+        "convert", help="convert a raw Microstructure file into a Bundle (<name>.bundle beside it)"
+    )
+    convert_parser.add_argument("source", type=Path, help="a DREAM3D 6.x .dream3d file")
+    args = parser.parse_args()
+
+    if args.command == "convert":
+        source: Path = args.source
+        bundle_dir = source.with_suffix(".bundle")
+        try:
+            convert(source, bundle_dir)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"micrograsp convert: {error}\n")
+        print(f"Wrote {bundle_dir}")
