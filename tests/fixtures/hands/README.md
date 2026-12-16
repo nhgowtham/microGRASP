@@ -18,8 +18,8 @@ time.
 
 Keep recordings short (a few seconds): they are test fixtures.
 
-The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json` and `navigate-*.json`
-recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
+The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json`, `navigate-*.json` and
+`mode-*.json` recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
 
 ```sh
 node tests/fixtures/hands/make-synthetic-poses.ts
@@ -73,3 +73,7 @@ A UTF-8 JSON object:
 | `navigate-zoom.json` | 30 fps, 16:9: two open palms (a left and a right hand) from 100 ms, wrists a third of the image width apart; spread apart by a quarter of the image height in all from 600 to 1100 ms, held, brought back together from 1500 to 2000 ms, held to 2600 ms. | Synthetic, as above. |
 | `navigate-double-fist.json` | 30 fps, 16:9: an open palm from 100 ms, moved to the presenter's right and up from 600 to 1100 ms, held; a fist from 1400 to 1700 ms, open palm, a second fist from 1950 to 2300 ms (the fists start 550 ms apart), open palm to 2900 ms. | Synthetic, as above. |
 | `navigate-two-slow-fists.json` | As `navigate-double-fist.json`, with 600 ms of open palm between the fists, so they start 900 ms apart. | Synthetic, as above. |
+| `mode-v-sign-cycle.json` | 30 fps, 16:9: an open palm from 100 ms; V-signs from 400 to 800, 1300 to 1700 and 2200 to 2600 ms, with open palms between and to 3000 ms. | Synthetic, as above. |
+| `mode-v-sign-then-thumbs-up.json` | 30 fps, 16:9: an open palm from 100 ms, a V-sign from 400 to 700 ms, then straight into a thumbs-up to 1300 ms (made during the Mode cooldown), open palm to 1700 ms. | Synthetic, as above. |
+| `mode-v-sign-then-orbit.json` | 30 fps, 16:9: an open palm from 100 ms, a V-sign from 400 to 700 ms, then straight into an open palm (made during the Mode cooldown), held to 1000 ms, moved to the presenter's right by a third of the image height from 1000 to 1500 ms, held to 1800 ms. | Synthetic, as above. |
+| `mode-v-sign-mid-pinch.json` | 30 fps, 16:9: an open palm from 100 ms, a pinch from 400 to 1000 ms, then straight into a V-sign to 1500 ms, open palm to 1900 ms. | Synthetic, as above. |

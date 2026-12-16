@@ -377,3 +377,68 @@ const fistTwice = (openBetweenMs: number, seed: number) =>
   );
 write("navigate-double-fist.json", fistTwice(250, 25));
 write("navigate-two-slow-fists.json", fistTwice(600, 26));
+
+// Mode switching. Three V-signs, each well after the last one's cooldown, with open palms between.
+write(
+  "mode-v-sign-cycle.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 400],
+      ["openPalm", 500],
+      ["vSign", 400],
+      ["openPalm", 500],
+      ["vSign", 400],
+      ["openPalm", 400],
+    ],
+    31,
+  ),
+);
+
+// A V-sign, then straight into a thumbs-up, which is made during the Mode cooldown.
+write(
+  "mode-v-sign-then-thumbs-up.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["thumbsUp", 600],
+      ["openPalm", 400],
+    ],
+    32,
+  ),
+);
+
+// A V-sign, then straight into an open palm, made during the Mode cooldown, that moves to the
+// presenter's right once the cooldown is over.
+write(
+  "mode-v-sign-then-orbit.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["openPalm", 300],
+      ["openPalm", 500, { dx: -0.33 }],
+      ["openPalm", 300],
+    ],
+    33,
+  ),
+);
+
+// A pinch held, then straight into a V-sign without opening the hand first.
+write(
+  "mode-v-sign-mid-pinch.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["pinch", 600],
+      ["vSign", 500],
+      ["openPalm", 400],
+    ],
+    34,
+  ),
+);

@@ -4,7 +4,8 @@
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
- * the S key, and in Navigate Mode orbits, spins and zooms the camera with open hands.
+ * the S key, moves to the next Mode on a V-sign, and in Navigate Mode orbits, spins and zooms
+ * the camera with open hands.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
@@ -51,7 +52,9 @@ export type Command =
   | { type: "freeze" }
   | { type: "unfreeze" }
   /** Save a picture of the view as it is; changes no view state. */
-  | { type: "snapshot" };
+  | { type: "snapshot" }
+  /** Move to the next Mode: Navigate, Pick, Slice, then Navigate again; keeps the view. */
+  | { type: "nextMode" };
 
 /** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
 export type Mode = "navigate" | "pick" | "slice";
@@ -99,7 +102,8 @@ export interface Session {
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
    * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
    * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
-   * for the dwell time (in any Mode; holding it longer takes no more); and, in Navigate while
+   * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
+   * once when a V-sign has been held for the dwell time; and, in Navigate while
    * not frozen, orbit, spin and zoom as the open hands move (see navigate.ts).
    */
   handleHands(frame: HandFrame): Command[];
@@ -118,6 +122,7 @@ const DAMPING_TIME_S = 0.1;
 /** A fist made within this time of the last fist made is a double fist: it resets the camera. */
 const DOUBLE_FIST_WINDOW_MS = 700;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
+const MODES: readonly Mode[] = ["navigate", "pick", "slice"];
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
@@ -169,6 +174,7 @@ export function createSession(): Session {
   /** When the last fist that did not complete a double fist was made. */
   let lastFistMs = -Infinity;
   let thumbsUpWasHeld = false;
+  let vSignWasHeld = false;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -221,6 +227,9 @@ export function createSession(): Session {
         view.frozen = false;
         return;
       case "snapshot":
+        return;
+      case "nextMode":
+        view.mode = MODES[(MODES.indexOf(view.mode) + 1) % MODES.length] ?? view.mode;
         return;
     }
   }
@@ -289,6 +298,11 @@ export function createSession(): Session {
         commands.push({ type: "snapshot" });
       }
       thumbsUpWasHeld = thumbsUpHeld;
+      const vSignHeld = update.heldPoses.includes("vSign");
+      if (vSignHeld && !vSignWasHeld) {
+        commands.push({ type: "nextMode" });
+      }
+      vSignWasHeld = vSignHeld;
       commands.forEach(apply);
       const navigating = view.mode === "navigate" && !view.frozen;
       const hands = navigating
