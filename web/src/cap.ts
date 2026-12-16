@@ -42,6 +42,26 @@ function unit(a: Vec3): Vec3 {
 }
 
 /**
+ * The grain ID of the voxel of bundle's grain-ID volume that holds pointUm (µm in the sample
+ * frame), or 0 outside the volume.
+ */
+export function grainIdAt(
+  bundle: Pick<Bundle, "spacingUm" | "originUm" | "shapeZyx" | "idVolume">,
+  pointUm: Vec3,
+): number {
+  const [nz, ny, nx] = bundle.shapeZyx;
+  const [sx, sy, sz] = bundle.spacingUm;
+  const [ox, oy, oz] = bundle.originUm;
+  const x = (pointUm[0] - ox) / sx;
+  const y = (pointUm[1] - oy) / sy;
+  const z = (pointUm[2] - oz) / sz;
+  if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) {
+    return 0;
+  }
+  return bundle.idVolume[(Math.floor(z) * ny + Math.floor(y)) * nx + Math.floor(x)] ?? 0;
+}
+
+/**
  * The Cap of bundle on plane, in colourMode: a square image on the plane, centred where the
  * normal through the Microstructure's centre meets it and as wide as its bounding sphere.
  */
@@ -86,14 +106,15 @@ export function capImage(
   const rgba = new Uint8Array(sidePx * sidePx * 4);
   for (let j = 0; j < sidePx; j++) {
     for (let i = 0; i < sidePx; i++) {
-      // The centre of pixel (i, j), in voxels from the corner of voxel (0, 0, 0).
-      const x = (cornerUm[0] + (i + 0.5) * uStepUm[0] + (j + 0.5) * vStepUm[0] - ox) / sx;
-      const y = (cornerUm[1] + (i + 0.5) * uStepUm[1] + (j + 0.5) * vStepUm[1] - oy) / sy;
-      const z = (cornerUm[2] + (i + 0.5) * uStepUm[2] + (j + 0.5) * vStepUm[2] - oz) / sz;
-      if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) {
+      // The centre of pixel (i, j).
+      const id = grainIdAt(bundle, [
+        cornerUm[0] + (i + 0.5) * uStepUm[0] + (j + 0.5) * vStepUm[0],
+        cornerUm[1] + (i + 0.5) * uStepUm[1] + (j + 0.5) * vStepUm[1],
+        cornerUm[2] + (i + 0.5) * uStepUm[2] + (j + 0.5) * vStepUm[2],
+      ]);
+      if (id === 0) {
         continue;
       }
-      const id = bundle.idVolume[(Math.floor(z) * ny + Math.floor(y)) * nx + Math.floor(x)] ?? 0;
       const [from, to] = [4 * id, 4 * (j * sidePx + i)];
       rgba[to] = palette[from] ?? 0;
       rgba[to + 1] = palette[from + 1] ?? 0;

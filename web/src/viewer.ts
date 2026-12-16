@@ -39,7 +39,7 @@ import {
   type Object3D,
 } from "three";
 import type { Bundle, ColourMode, Grain } from "./bundle";
-import { capImage } from "./cap";
+import { capImage, grainIdAt } from "./cap";
 import type { SlicePlane, ViewPoint, ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
@@ -155,17 +155,32 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   let sizePx = { widthPx: 0, heightPx: 0 };
 
   /**
-   * Aim the raycaster through point; return where its ray first meets a Grain, and which batch
-   * instance it meets.
+   * Aim the raycaster through point; return where its ray first meets a Grain as drawn, and
+   * which Grain it meets: on the Slice plane's kept side, or on the Cap.
    */
-  function hitAt(point: ViewPoint): { pointUm: Vector3; batchId: number } | null {
+  function hitAt(point: ViewPoint): { pointUm: Vector3; grainId: number } | null {
     // From fractions of the view (y down) to normalised device coordinates (y up).
     raycaster.setFromCamera(new Vector2(2 * point.xRel - 1, 1 - 2 * point.yRel), camera);
     if (grains === null) {
       return null;
     }
-    const [hit] = raycaster.intersectObject(grains);
-    return hit?.batchId === undefined ? null : { pointUm: hit.point, batchId: hit.batchId };
+    // Ray-casting ignores clipping: skip the Grains drawn on the side the plane cuts away.
+    const sliced = (grainMaterial.clippingPlanes?.length ?? 0) > 0;
+    const hit = raycaster
+      .intersectObject(grains)
+      .find(({ point: hitUm }) => !sliced || clippingPlane.distanceToPoint(hitUm) >= 0);
+    // The Cap is the grain-ID volume on the plane, so the Grain there is looked up in it.
+    const onCapUm = cap.visible ? raycaster.ray.intersectPlane(clippingPlane, new Vector3()) : null;
+    const capFirst =
+      onCapUm !== null && (hit === undefined || raycaster.ray.origin.distanceTo(onCapUm) < hit.distance);
+    if (capFirst && bundleShown !== null) {
+      const grainId = grainIdAt(bundleShown, [onCapUm.x, onCapUm.y, onCapUm.z]);
+      if (grainId !== 0) {
+        return { pointUm: onCapUm, grainId };
+      }
+    }
+    const grainId = hit?.batchId === undefined ? undefined : instanceGrains[hit.batchId]?.id;
+    return hit === undefined || grainId === undefined ? null : { pointUm: hit.point, grainId };
   }
 
   /**
@@ -399,8 +414,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     radiusUm: () => radiusUm,
 
     grainAt(point) {
-      const hit = hitAt(point);
-      return hit === null ? null : (instanceGrains[hit.batchId]?.id ?? null);
+      return hitAt(point)?.grainId ?? null;
     },
 
     snapshot(view, widthPx, heightPx, scale) {

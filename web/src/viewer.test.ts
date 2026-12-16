@@ -257,6 +257,33 @@ describe("picking in the viewer", () => {
     expect(viewer.grainAt({ xRel: 0.02, yRel: 0.02 })).toBeNull();
   });
 
+  it("does not pick the Grains cut away by the Slice plane: it picks the Cap's Grain on the plane", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    // The isometric camera looks down on the top of the box, which this plane cuts away.
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.1 } });
+    session.run({ type: "nextMode" });
+    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 300, at: { xRel: 0.5, yRel: 0.5 } });
+    viewer.render(session.view, 800, 600);
+
+    const picked = viewer.grainAt({ xRel: 0.5, yRel: 0.5 });
+
+    // Where the ray through the centre of the view meets the plane z = 14 + 0.1 × radius µm, and
+    // the voxel of the 24 × 20 × 16 grain-ID volume (origin (5, -3, 2) µm, 1 × 1.25 × 1.5 µm) there.
+    const heightUm = 14 + 0.1 * (Math.hypot(24, 25, 24) / 2);
+    const eye = frames.at(-1)?.camera.position ?? new Vector3();
+    const towards = new Vector3(17, 9.5, 14).sub(eye);
+    const onPlane = eye.clone().addScaledVector(towards, (heightUm - eye.z) / towards.z);
+    const [i, j, k] = [(onPlane.x - 5) / 1, (onPlane.y + 3) / 1.25, (onPlane.z - 2) / 1.5].map(Math.floor);
+    const expected = bundle.idVolume[((k ?? 0) * 20 + (j ?? 0)) * 24 + (i ?? 0)];
+    expect(picked).toBe(expected);
+    const cursor = frames.at(-1)?.scene.getObjectByName("cursor");
+    expect(cursor?.position.z).toBeCloseTo(heightUm, 3);
+  });
+
   it("finds no Grain before a Bundle is shown", () => {
     const { renderer } = recordingRenderer();
     const viewer = createViewer(renderer);
