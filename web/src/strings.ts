@@ -89,4 +89,54 @@ export const strings = {
   grainCardDiameterValue: (diameterUm: string) => `${diameterUm} µm`,
   grainCardNeighbours: "Neighbours",
   grainCardIpfCaption: (sampleAxis: string) => `IPF ${sampleAxis}`,
+  // Tutorial overlay: one step per Mode, after one for the Gestures that work in every Mode.
+  tutorialOpen: "Tutorial (H)",
+  tutorialSteps: [
+    {
+      title: "Welcome to microGRASP",
+      intro:
+        "Hold a hand up to the camera, within about 2 m. Each Pose counts once it has been held " +
+        "for a moment. These Gestures work in every Mode:",
+      gestures: [
+        ["V-sign", "Next Mode: Navigate, Pick, Slice, then Navigate again (V key)"],
+        ["Fist, held", "Freeze the view; open the hand to go on"],
+        ["Two fists in quick succession", "Reset the camera"],
+        ["Thumbs up", "Save a snapshot of the view (S key)"],
+      ],
+    },
+    {
+      title: "Navigate Mode",
+      intro: "Turn and zoom the Microstructure, and step through the Gallery.",
+      gestures: [
+        ["One open palm, moved", "Orbit the camera; turn the hand to spin the view"],
+        ["Two open palms, apart or together", "Zoom in or out"],
+        ["Quick sweep of an open palm", "Next or previous Microstructure (arrow keys)"],
+      ],
+    },
+    {
+      title: "Pick Mode",
+      intro: "Find out about one Grain, and take the Microstructure apart.",
+      gestures: [
+        ["Point", "Highlight the Grain under your fingertip (or the mouse)"],
+        ["Pinch", "Select the Highlighted Grain and show its info card (or click)"],
+        ["Pinch and drag", "Pull the Selected Grain out"],
+        ["Two open palms, apart or together", "Explode the Grains, or put them back"],
+      ],
+    },
+    {
+      title: "Slice Mode",
+      intro: "Cut through the Microstructure and see its Grains on the cut.",
+      gestures: [
+        ["One open palm, raised or lowered", "Move the Slice plane"],
+        ["One open palm, tilted", "Turn the Slice plane to the next sample axis"],
+      ],
+    },
+  ],
+  tutorialStepCount: (step: number, count: number) => `${step} of ${count}`,
+  tutorialKeys: "Enter or → next, ← back, Esc skip",
+  tutorialBack: "Back",
+  tutorialNext: "Next",
+  tutorialDone: "Done",
+  tutorialSkip: "Skip",
+  tutorialGestureCard: "Print the gesture card",
 } as const;
