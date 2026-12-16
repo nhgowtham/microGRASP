@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 from micrograsp.convert import convert
+from vtkmodules import vtkFiltersCore
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "dream3d" / "synthetic_cubic_24x20x16.dream3d"
 
@@ -66,10 +67,17 @@ def grain(table: dict[str, Any], grain_id: int) -> dict[str, Any]:
     return entry
 
 
-@pytest.fixture(scope="module")
-def example_bundle_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+@pytest.fixture(scope="module", params=["surface nets", "marching cubes"])
+def example_bundle_dir(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Path:
+    """The example converted with surface nets, and as with a VTK that has none (before 9.3),
+    where per-Grain marching cubes is the fallback."""
     bundle_dir = tmp_path_factory.mktemp("bundle")
-    convert(EXAMPLE, bundle_dir)
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        if request.param == "marching cubes":
+            monkeypatch.delattr(vtkFiltersCore, "vtkSurfaceNets3D")
+        convert(EXAMPLE, bundle_dir)
     return bundle_dir
 
 
@@ -97,8 +105,13 @@ def test_each_triangle_knows_the_pair_of_grains_it_separates(example_bundle_dir:
         assert min(mesh["extras"]["neighbour_triangle_counts"]) > 0
 
 
-def test_grain_meshes_enclose_their_grain_volume_and_centroid(example_bundle_dir: Path) -> None:
+def test_grain_meshes_enclose_their_grain_volume_and_centroid(
+    request: pytest.FixtureRequest, example_bundle_dir: Path
+) -> None:
     meshes = read_glb_meshes(example_bundle_dir / "scene.glb")
+    # Marching cubes cuts every convex voxel edge and corner, so a small Grain loses more of
+    # its volume than with surface nets.
+    volume_tolerance = 0.2 if "marching cubes" in request.node.name else 0.1
     table = json.loads((example_bundle_dir / "grains.json").read_text())
 
     for entry in table["grains"]:
@@ -108,5 +121,5 @@ def test_grain_meshes_enclose_their_grain_volume_and_centroid(example_bundle_dir
         tetra_volumes = np.einsum("ij,ij->i", a, np.cross(b, c)) / 6
         volume_um3 = tetra_volumes.sum()
         centroid_um = (tetra_volumes[:, None] * (a + b + c) / 4).sum(axis=0) / volume_um3
-        assert volume_um3 == pytest.approx(entry["volume_um3"], rel=0.1)
+        assert volume_um3 == pytest.approx(entry["volume_um3"], rel=volume_tolerance)
         assert centroid_um == pytest.approx(entry["centroid_um"], abs=0.5)
