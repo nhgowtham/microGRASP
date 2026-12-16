@@ -45,17 +45,20 @@ const MAX_WRIST_STEP_IMAGE_HEIGHTS = 0.2;
 
 // Landmark indices in MediaPipe's hand model.
 const WRIST = 0;
-const THUMB = [1, 2, 3, 4] as const;
+// The thumb's root (CMC joint), base (MCP joint) and tip.
+const THUMB_ROOT = 1;
+const THUMB_BASE = 2;
+const THUMB_TIP = 4;
 const FINGER_BASES = [5, 9, 13, 17] as const; // index, middle, ring, pinky
 const INDEX_TIP = 8;
 const MIDDLE_FINGER_BASE = 9;
 
 /**
- * A finger whose three joints bend less than this in total is extended; more than
- * CURLED_BEND_RAD, curled; in between, neither.
+ * A finger bent by less than this from the line it starts on is extended; by more than
+ * CURLED_BEND_RAD, curled; in between (a relaxed, half-bent finger), neither.
  */
-const EXTENDED_BEND_RAD = Math.PI / 3;
-const CURLED_BEND_RAD = (2 * Math.PI) / 3;
+const EXTENDED_BEND_RAD = (45 * Math.PI) / 180;
+const CURLED_BEND_RAD = (75 * Math.PI) / 180;
 /** Thumb and index tips closer than this many palm sizes are pinching. */
 const PINCH_DISTANCE_NORM = 0.25;
 /** A thumb points up when its base-to-tip direction is within about 50° of image up. */
@@ -86,14 +89,14 @@ function angleRad(a: Vec3, b: Vec3): number {
   return Math.acos(Math.min(1, Math.max(-1, cos)));
 }
 
-/** Total bend of a chain of landmarks: the sum of the angles between successive segments. */
-function bendRad(points: Vec3[]): number {
-  let total = 0;
-  for (let i = 2; i < points.length; i++) {
-    const [a, b, c] = [points[i - 2], points[i - 1], points[i]] as [Vec3, Vec3, Vec3];
-    total += angleRad(sub(b, a), sub(c, b));
-  }
-  return total;
+/**
+ * How far a finger bends: the angle between the bone leading into its first joint (from
+ * before to base) and the line from that joint to its tip. Comparing long spans rather than
+ * summing the angle at each joint keeps MediaPipe's depth noise on the short bones from
+ * adding up.
+ */
+function bendRad(before: Vec3, base: Vec3, tip: Vec3): number {
+  return angleRad(sub(base, before), sub(tip, base));
 }
 
 function finger(bend: number): Finger {
@@ -111,16 +114,16 @@ function classify(hand: TrackedHand, imageAspect: number): Pose | null {
     return null;
   }
   const [index, middle, ring, pinky] = FINGER_BASES.map((base) =>
-    finger(bendRad([p(WRIST), p(base), p(base + 1), p(base + 2), p(base + 3)])),
+    finger(bendRad(p(WRIST), p(base), p(base + 3))),
   );
 
   if ([index, middle, ring, pinky].every((f) => f === "curled")) {
-    const thumbPoints = THUMB.map(p);
-    const thumbBaseToTip = sub(p(4), p(2));
+    const thumbBaseToTip = sub(p(THUMB_TIP), p(THUMB_BASE));
     const thumbUp = -thumbBaseToTip[1] / length(thumbBaseToTip) > THUMB_UP_MIN_COS;
-    return finger(bendRad(thumbPoints)) === "extended" && thumbUp ? "thumbsUp" : "fist";
+    const thumb = finger(bendRad(p(THUMB_ROOT), p(THUMB_BASE), p(THUMB_TIP)));
+    return thumb === "extended" && thumbUp ? "thumbsUp" : "fist";
   }
-  if (length(sub(p(4), p(INDEX_TIP))) / palmSize < PINCH_DISTANCE_NORM) {
+  if (length(sub(p(THUMB_TIP), p(INDEX_TIP))) / palmSize < PINCH_DISTANCE_NORM) {
     return "pinch";
   }
   const shape = [index, middle, ring, pinky].join(" ");

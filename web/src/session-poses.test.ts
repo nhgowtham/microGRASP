@@ -82,13 +82,13 @@ describe("a hand passing briefly through a Pose", () => {
   });
 });
 
-describe("a held fist that the tracker loses for a frame", () => {
-  it("stays frozen through the flicker and unfreezes only when the hand opens", () => {
-    // fist-with-flicker.json: fist from 400 ms to 1233 ms, except one open-palm frame at 800 ms.
-    const steps = replayFixture("fist-with-flicker.json");
+describe("a held fist that the tracker loses for a moment", () => {
+  it("stays frozen through the dropout and unfreezes only when the hand opens", () => {
+    // fist-with-dropout.json: fist from 400 ms to about 1267 ms; no hand at 800 and 833 ms.
+    const steps = replayFixture("fist-with-dropout.json");
 
     const commands = steps.flatMap(({ timeMs, commands }) => commands.map(({ type }) => ({ timeMs, type })));
     expect(commands.map(({ type }) => type)).toEqual(["freeze", "unfreeze"]);
-    expect(commands[1]?.timeMs).toBeGreaterThanOrEqual(1333);
+    expect(commands[1]?.timeMs).toBeGreaterThanOrEqual(1367);
   });
 });

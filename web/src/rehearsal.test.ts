@@ -93,10 +93,12 @@ describe("replaying a committed recording through the Session", () => {
     expect(recording.misfires).toEqual([{ timeMs: 233.33 }]);
   });
 
-  it("reads no Pose from its made-up hand, whose zig-zag depths bend the fingers, so triggers nothing", () => {
+  it("recognises the presenter's open hand as an open palm once held, which triggers nothing", () => {
     const steps = replay(recording, createSession());
 
-    expect(steps.every(({ view }) => view.poses.every((pose) => pose === null))).toBe(true);
+    // The open hand appears at 0 ms; the Pose counts only after the dwell of about 150 ms.
+    expect(steps[2]?.view.poses).toEqual([null]);
+    expect(steps[9]?.view.poses).toEqual(["openPalm"]);
     expect(steps.flatMap(({ commands }) => commands)).toEqual([]);
     expect(steps.some(({ view }) => view.frozen)).toBe(false);
   });

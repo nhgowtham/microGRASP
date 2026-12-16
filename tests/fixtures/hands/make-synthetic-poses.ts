@@ -216,13 +216,14 @@ write(
 );
 
 write(
-  "fist-with-flicker.json",
+  "fist-with-dropout.json",
   record(
     [
       [null, 100],
       ["openPalm", 300],
       ["fist", 400],
-      ["openPalm", FRAME_MS],
+      // The tracker loses the hand for two frames.
+      [null, 2 * FRAME_MS],
       ["fist", 400],
       ["openPalm", 400],
     ],
