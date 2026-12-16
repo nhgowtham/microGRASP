@@ -28,10 +28,31 @@ export const strings = {
     `Hand tracking could not start (${reason}). The mouse still works.`,
   handIgnoredTooSmall: "Hand ignored: too far from the camera",
   handIgnoredExtra: "Hand ignored: only two hands count",
+  // Short tags beside an ignored hand's marker
+  handIgnoredTooSmallTag: "too far",
+  handIgnoredExtraTag: "3rd hand",
+  // Mode badge
+  modeNames: {
+    navigate: "Navigate",
+    pick: "Pick",
+    slice: "Slice",
+  },
+  modeBadgeHint: "V-sign: next Mode",
   rehearsalRecording: (misfireCount: number) =>
     `Rehearsal: recording your hands (${misfireCount} misfire${misfireCount === 1 ? "" : "s"} ` +
     `marked). Press M to mark a misfire, R to stop and save.`,
   rehearsalSaved: (fileName: string) => `Rehearsal saved as ${fileName}.`,
+  // Reading a rehearsal recording back
+  recordingNotRecognised: "This is not a microGRASP hand recording.",
+  recordingTooNew: (recordingVersion: number, viewerVersion: number) =>
+    `This recording has format version ${recordingVersion}, which is newer than this viewer ` +
+    `reads (up to version ${viewerVersion}).`,
+  recordingLists: "A recording needs a list of frames and a list of misfires.",
+  recordingFrameFields: "Every frame in a recording needs timeMs, imageAspect and hands.",
+  recordingHandLandmarks: (landmarkCount: number) =>
+    `Every hand in a recording must have ${landmarkCount} landmarks.`,
+  recordingLandmarkNumbers: "Every landmark in a recording must be three numbers [x, y, z].",
+  recordingMisfireTime: "Every misfire in a recording needs a timeMs.",
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
   helperNotRunning: (fileName: string) =>
     `${fileName} is a raw file, which the web app cannot read by itself. Run \`micrograsp serve\` ` +

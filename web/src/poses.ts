@@ -126,14 +126,16 @@ function classify(hand: TrackedHand, imageAspect: number): Pose | null {
   if (length(sub(p(THUMB_TIP), p(INDEX_TIP))) / palmSize < PINCH_DISTANCE_NORM) {
     return "pinch";
   }
-  const shape = [index, middle, ring, pinky].join(" ");
-  if (shape === "extended extended extended extended") {
+  // The index, middle, ring and pinky fingers of each remaining Pose.
+  const isShape = (...expected: Finger[]) =>
+    [index, middle, ring, pinky].every((f, i) => f === expected[i]);
+  if (isShape("extended", "extended", "extended", "extended")) {
     return "openPalm";
   }
-  if (shape === "extended extended curled curled") {
+  if (isShape("extended", "extended", "curled", "curled")) {
     return "vSign";
   }
-  if (shape === "extended curled curled curled") {
+  if (isShape("extended", "curled", "curled", "curled")) {
     return "point";
   }
   return null;

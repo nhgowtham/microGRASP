@@ -45,6 +45,34 @@ describe("hand overlay", () => {
     expect(ignored).toHaveLength(1);
     expect(ignored?.[0]?.getAttribute("data-reason")).toBe("tooSmall");
   });
+
+  it("tags each ignored hand with a short reason beside its marker", () => {
+    const root = document.createElement("div");
+    let emit: (frame: HandFrame) => void = () => undefined;
+    mountApp(root, {
+      createRenderer: recordingRenderer([]),
+      search: "",
+      startTracker: (onFrame) => {
+        emit = onFrame;
+        return Promise.resolve();
+      },
+    });
+
+    // The two biggest hands count; the third and the far-away one are ignored.
+    emit({
+      timeMs: 0,
+      imageAspect: 4 / 3,
+      hands: [hand(0.2, 0.3), hand(0.4, 0.25), hand(0.6, 0.2), hand(0.8, 0.02)],
+    });
+
+    const tags = [...root.querySelectorAll(".ignored-hand-tag")];
+    expect(tags.map((tag) => tag.textContent).sort()).toEqual(["3rd hand", "too far"]);
+    // Placed at the palm (middle-finger base), mirrored like the skeletons: x = 0.8 is drawn
+    // 20 % from the left; that hand's palm is at y = 0.49.
+    const farTag = tags.find((tag) => tag.textContent === "too far") as HTMLElement | undefined;
+    expect(parseFloat(farTag?.style.left ?? "")).toBeCloseTo(20, 6);
+    expect(parseFloat(farTag?.style.top ?? "")).toBeCloseTo(49, 6);
+  });
 });
 
 describe("camera permission refused", () => {

@@ -3,7 +3,7 @@ import { openGallery, type Gallery } from "./gallery";
 import { TrackerError, type HandFrame } from "./hands";
 import { loadBundleFromHelper } from "./helper";
 import { createLegend } from "./legend";
-import { createHandOverlay } from "./overlay";
+import { createHud, type Hud } from "./hud";
 import { createRecorder, type Recorder } from "./rehearsal";
 import { createSession, type Session } from "./session";
 import { strings } from "./strings";
@@ -57,10 +57,12 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   const session = createSession();
   const viewer = createViewer(renderer);
   const legend = createLegend();
-  root.append(legend.element);
+  const hud = createHud(legend.element);
+  hud.showMode(session.view.mode);
+  root.append(hud.element);
   let shown: Bundle | null = null;
   const rehearsal = createRehearsalMode(root, dependencies.saveFile);
-  startHandTracking(root, session, dependencies.startTracker, rehearsal.record);
+  startHandTracking(root, session, hud, dependencies.startTracker, rehearsal.record);
 
   let gallery: Gallery | null = null;
   // Counts opens, so a slow load finishing after a newer one has started is not shown.
@@ -166,6 +168,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     session.tick(lastFrameMs === null ? 0 : (nowMs - lastFrameMs) / 1000);
     lastFrameMs = nowMs;
     viewer.render(session.view, canvas.clientWidth, canvas.clientHeight);
+    hud.showMode(session.view.mode);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -178,25 +181,25 @@ function isRawFile(files: readonly File[]): boolean {
   return files.length === 1 && !name.endsWith(".zip") && !BUNDLE_FILE_NAMES.includes(name);
 }
 
-/** Show the hand overlay and feed hand frames to the Session; say so if tracking cannot start. */
+/** Feed hand frames to the Session and draw its hands; say so if tracking cannot start. */
 function startHandTracking(
   root: HTMLElement,
   session: Session,
+  hud: Hud,
   startTracker: AppDependencies["startTracker"],
   onFrame: (frame: HandFrame) => void,
 ): void {
   if (startTracker === undefined) {
     return;
   }
-  const overlay = createHandOverlay();
   const cameraStatus = document.createElement("p");
   cameraStatus.className = "camera-status";
   cameraStatus.setAttribute("role", "alert");
-  root.append(overlay.element, cameraStatus);
+  root.append(cameraStatus);
   startTracker((frame) => {
     onFrame(frame);
     session.handleHands(frame);
-    overlay.draw(session.view.hands);
+    hud.drawHands(session.view.hands);
   }).catch((error: unknown) => {
     cameraStatus.textContent = trackerMessage(error);
   });

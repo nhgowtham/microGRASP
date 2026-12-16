@@ -6,6 +6,7 @@
  */
 import type { HandFrame, TrackedHand } from "./hands";
 import type { Command, Session, ViewState } from "./session";
+import { strings } from "./strings";
 
 const FORMAT = "micrograsp-hand-recording";
 /** The newest recording format version this viewer reads. */
@@ -101,12 +102,12 @@ function isNumber(value: unknown): value is number {
 
 function parseHand(value: unknown): TrackedHand {
   if (!Array.isArray(value) || value.length !== LANDMARKS_PER_HAND) {
-    throw new RecordingError(`Every hand in a recording must have ${LANDMARKS_PER_HAND} landmarks.`);
+    throw new RecordingError(strings.recordingHandLandmarks(LANDMARKS_PER_HAND));
   }
   return {
     landmarks: value.map((landmark: unknown) => {
       if (!Array.isArray(landmark) || landmark.length !== 3 || !landmark.every(isNumber)) {
-        throw new RecordingError("Every landmark in a recording must be three numbers [x, y, z].");
+        throw new RecordingError(strings.recordingLandmarkNumbers);
       }
       const [x, y, z] = landmark as [number, number, number];
       return { x, y, z };
@@ -123,7 +124,7 @@ function parseFrame(value: unknown): HandFrame {
     !isNumber(frame.imageAspect) ||
     !Array.isArray(frame.hands)
   ) {
-    throw new RecordingError("Every frame in a recording needs timeMs, imageAspect and hands.");
+    throw new RecordingError(strings.recordingFrameFields);
   }
   return { timeMs: frame.timeMs, imageAspect: frame.imageAspect, hands: frame.hands.map(parseHand) };
 }
@@ -132,23 +133,20 @@ function parseFrame(value: unknown): HandFrame {
 export function parseRecording(text: string): Recording {
   const file = JSON.parse(text) as Partial<Record<keyof RecordingFile, unknown>> | null;
   if (typeof file !== "object" || file === null || file.format !== FORMAT || !isNumber(file.version)) {
-    throw new RecordingError("This is not a microGRASP hand recording.");
+    throw new RecordingError(strings.recordingNotRecognised);
   }
   if (file.version > RECORDING_FORMAT_VERSION) {
-    throw new RecordingError(
-      `This recording has format version ${file.version}, which is newer than this viewer ` +
-        `reads (up to version ${RECORDING_FORMAT_VERSION}).`,
-    );
+    throw new RecordingError(strings.recordingTooNew(file.version, RECORDING_FORMAT_VERSION));
   }
   if (!Array.isArray(file.frames) || !Array.isArray(file.misfires)) {
-    throw new RecordingError("A recording needs a list of frames and a list of misfires.");
+    throw new RecordingError(strings.recordingLists);
   }
   return {
     frames: file.frames.map(parseFrame),
     misfires: file.misfires.map((misfire: unknown) => {
       const timeMs = (misfire as Partial<Misfire> | null)?.timeMs;
       if (!isNumber(timeMs)) {
-        throw new RecordingError("Every misfire in a recording needs a timeMs.");
+        throw new RecordingError(strings.recordingMisfireTime);
       }
       return { timeMs };
     }),
