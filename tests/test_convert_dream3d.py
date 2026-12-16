@@ -223,7 +223,7 @@ def test_ipf_colours_of_known_orientations_match_orix_reference_values(
 ) -> None:
     table = known_orientations_bundle
 
-    # Reference values: orix 0.13.3 IPFColorKeyTSL, sRGB components in [0, 1].
+    # Reference values: orix 0.15.0 IPFColorKeyTSL, sRGB components in [0, 1].
     # The identity orientation puts the sample axes on cube axes: red for X, Y and Z.
     for direction in ("ipf_x", "ipf_y", "ipf_z"):
         assert grain(table, 1)["colours"][direction] == pytest.approx([1, 0, 0], abs=1e-4)
