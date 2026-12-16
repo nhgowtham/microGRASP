@@ -1,0 +1,29 @@
+{
+ "gallery_format_version": 1,
+ "bundles": [
+  {
+   "path": "01_neper_equiaxed.bundle",
+   "source_file": "neper_equiaxed_n120.tesr"
+  },
+  {
+   "path": "02_neper_elongated.bundle",
+   "source_file": "neper_elongated_n120.tesr"
+  },
+  {
+   "path": "03_dream3d_single_phase.bundle",
+   "source_file": "dream3d_single_phase.dream3d"
+  },
+  {
+   "path": "04_dream3d_dual_phase.bundle",
+   "source_file": "dream3d_dual_phase.dream3d"
+  },
+  {
+   "path": "05_damask_voronoi_random.bundle",
+   "source_file": "damask_voronoi_random.vti"
+  },
+  {
+   "path": "06_damask_voronoi_rolling.bundle",
+   "source_file": "damask_voronoi_rolling.vti"
+  }
+ ]
+}

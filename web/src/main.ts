@@ -17,6 +17,8 @@ mountApp(root, {
     };
   },
   search: window.location.search,
+  // The curated Gallery, from web/public/gallery/ (gallery/generate.py writes it).
+  galleryUrl: "gallery/gallery.json",
   // Loaded on demand, so the page and the mouse work before MediaPipe has downloaded.
   startTracker: async (onFrame) => (await import("./tracker")).startTracker(onFrame),
   saveFile: (name, text) => {

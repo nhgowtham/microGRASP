@@ -1,5 +1,6 @@
 """Convert: the one entry point that turns a raw Microstructure file into a Bundle."""
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from micrograsp.bundle import write_bundle
@@ -11,14 +12,27 @@ from micrograsp.model import GrainMap
 from micrograsp.scale import ScaleDown, scale_down
 
 
-def convert(source: Path, bundle_dir: Path, mapping: Path | None = None) -> ScaleDown | None:
+def convert(
+    source: Path,
+    bundle_dir: Path,
+    mapping: Path | None = None,
+    generated_by: Mapping[str, object] | None = None,
+) -> ScaleDown | None:
     """Read a raw Microstructure file, write its Bundle into bundle_dir; return any scaling down.
 
     mapping: a mapping file (docs/hdf5-mapping.md) naming the datasets of a lab HDF5 file;
     giving one reads source with the generic HDF5 reader, whatever its suffix.
+    generated_by: how a generated (synthetic) Microstructure was made, such as the tool, its
+    version and the commands run; recorded as-is in the Bundle metadata.
     """
     grain_map, scaled_down = scale_down(read_microstructure(source, mapping))
-    write_bundle(grain_map, bundle_dir, source_name=source.name, scaled_down=scaled_down)
+    write_bundle(
+        grain_map,
+        bundle_dir,
+        source_name=source.name,
+        scaled_down=scaled_down,
+        generated_by=generated_by,
+    )
     return scaled_down
 
 
