@@ -894,6 +894,9 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "orix" },
+    { name = "pyyaml" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "vtk" },
     { name = "zstandard" },
 ]
@@ -903,6 +906,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "types-pyyaml" },
 ]
 
 [package.metadata]
@@ -911,6 +915,8 @@ requires-dist = [
     { name = "meshoptimizer", specifier = "==0.2.30a0" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "orix", specifier = ">=0.15.0" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
+    { name = "scipy", specifier = ">=1.17.1" },
     { name = "vtk", specifier = ">=9.5" },
     { name = "zstandard", specifier = ">=0.26.0" },
 ]
@@ -920,6 +926,7 @@ dev = [
     { name = "pyright", specifier = ">=1.1.390" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20261216" },
 ]
 
 [[package]]
@@ -1815,6 +1822,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e", size = 80326, upload-time = "2026-12-15T20:49:39.306Z" },
+]
+
+[[package]]
+name = "types-pyyaml"
+version = "6.0.12.20261216"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/75/37/06ef2c0a5905260e1017d0190f65305117768eaa5fab9d4f22ede24d329f/types_pyyaml-6.0.12.20261216.tar.gz", hash = "sha256:9dc2c77adbb9268dbb62426a930665ac390cddc3d9934eb4a6a36598beb845e6", size = 19228, upload-time = "2026-12-16T12:56:43.757Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f2/07/38cc5b80b8c259de456f1fef37ecd641a7d8daa5405b7b3699ed3f796eb7/types_pyyaml-6.0.12.20261216-py3-none-any.whl", hash = "sha256:722ce6fa4aa260a83686b8071a4d9e1c89706ce90da1a181eaa2b06ae39fa0e3", size = 21339, upload-time = "2026-12-16T12:56:42.773Z" },
 ]
 
 [[package]]

@@ -26,7 +26,9 @@ def main() -> None:
         type=Path,
         nargs="+",
         metavar="source",
-        help="a DREAM3D 6.x .dream3d file, or a lab HDF5 file with --mapping",
+        help="a DREAM3D 6.x .dream3d file, a Neper .tesr raster or .tess tessellation, "
+        "a DAMASK .vti geometry (with material.yaml beside it), "
+        "a DAMASK DADF5 .hdf5 result, or a lab HDF5 file with --mapping",
     )
     convert_parser.add_argument(
         "--mapping",

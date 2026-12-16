@@ -3,8 +3,10 @@
 from pathlib import Path
 
 from micrograsp.bundle import write_bundle
+from micrograsp.io.damask import read_damask_geometry, read_damask_result
 from micrograsp.io.dream3d import read_dream3d
 from micrograsp.io.hdf5_generic import read_hdf5_generic
+from micrograsp.io.neper import read_tesr, read_tess
 from micrograsp.model import GrainMap
 from micrograsp.scale import ScaleDown, scale_down
 
@@ -22,11 +24,19 @@ def convert(source: Path, bundle_dir: Path, mapping: Path | None = None) -> Scal
 
 def read_microstructure(source: Path, mapping: Path | None = None) -> GrainMap:
     """Read a raw Microstructure file with the reader its suffix (or a mapping file) calls for."""
+    readers = {
+        ".dream3d": read_dream3d,
+        ".tesr": read_tesr,
+        ".tess": read_tess,
+        ".vti": read_damask_geometry,
+        ".hdf5": read_damask_result,
+    }
+    reader = readers.get(source.suffix.lower())
     if mapping is not None:
         return read_hdf5_generic(source, mapping)
-    if source.suffix.lower() == ".dream3d":
-        return read_dream3d(source)
+    if reader is not None:
+        return reader(source)
     raise ValueError(
         f"{source}: unsupported file type {source.suffix!r} "
-        "(expected .dream3d, or an HDF5 file with a mapping file)"
+        f"(expected {', '.join(readers)}, or an HDF5 file with a mapping file)"
     )
