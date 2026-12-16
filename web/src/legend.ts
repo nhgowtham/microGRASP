@@ -6,6 +6,7 @@
  * (`python -m micrograsp.orient web/src/ipf-keys`), so the browser does no orientation maths.
  */
 import type { Bundle, ColourMode, Rgb } from "./bundle";
+import { ipfKeyUrl } from "./ipf";
 import { strings } from "./strings";
 
 export interface Legend {
@@ -13,13 +14,6 @@ export interface Legend {
   /** Show the legend of bundle in colourMode. */
   show(bundle: Bundle, colourMode: ColourMode): void;
 }
-
-// Keyed by file name: the Laue group symbol with "/" written as "_".
-const IPF_KEY_URLS = import.meta.glob<string>("./ipf-keys/*.png", {
-  eager: true,
-  query: "?url",
-  import: "default",
-});
 
 const SAMPLE_AXES: Partial<Record<ColourMode, string>> = { ipfX: "X", ipfY: "Y", ipfZ: "Z" };
 
@@ -69,7 +63,7 @@ function explanation(bundle: Bundle, colourMode: ColourMode): HTMLElement {
 function ipfKeys(bundle: Bundle): HTMLElement[] {
   const laueGroups = [...new Set(bundle.phases.map((phase) => phase.laueGroup))];
   return laueGroups.flatMap((laueGroup) => {
-    const url = IPF_KEY_URLS[`./ipf-keys/${laueGroup.replace(/\//g, "_")}.png`];
+    const url = ipfKeyUrl(laueGroup);
     if (url === undefined) {
       return [];
     }
