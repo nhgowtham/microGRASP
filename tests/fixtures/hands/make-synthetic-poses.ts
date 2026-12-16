@@ -377,3 +377,41 @@ const fistTwice = (openBetweenMs: number, seed: number) =>
   );
 write("navigate-double-fist.json", fistTwice(250, 25));
 write("navigate-two-slow-fists.json", fistTwice(600, 26));
+
+// Swipes: a fast sweep of the open hand to the side, by half the image height in 150 ms (five
+// frames). The presenter swipes to their right (image left), holds, brings the hand back slowly,
+// holds, and swipes to their left (image right).
+write(
+  "navigate-swipes.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 150, { dx: -0.5 }],
+      ["openPalm", 700],
+      ["openPalm", 1000, { dx: 0.5 }],
+      ["openPalm", 400],
+      ["openPalm", 150, { dx: 0.5 }],
+      ["openPalm", 700],
+    ],
+    27,
+  ),
+);
+
+// The same sweeps made slowly, over a second each: ordinary hand movement, which orbits.
+write(
+  "navigate-slow-sweeps.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 1000, { dx: -0.5 }],
+      ["openPalm", 400],
+      ["openPalm", 1000, { dx: 0.5 }],
+      ["openPalm", 400],
+      ["openPalm", 1000, { dx: 0.5 }],
+      ["openPalm", 400],
+    ],
+    28,
+  ),
+);
