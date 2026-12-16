@@ -37,7 +37,7 @@ packages = ["python/micrograsp"]
 
 [tool.ruff]
 # Python only: ruff would otherwise also format the repo's Markdown.
-include = ["python/**/*.py", "tests/**/*.py"]
+include = ["python/**/*.py", "tests/**/*.py", "gallery/**/*.py"]
 line-length = 100
 target-version = "py311"
 
@@ -45,7 +45,9 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.pyright]
-include = ["python", "tests"]
+include = ["python", "tests", "gallery"]
+# Runs under a Python with DAMASK, which the project environment does not install.
+exclude = ["gallery/damask_voronoi.py"]
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
