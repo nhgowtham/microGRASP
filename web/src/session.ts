@@ -4,19 +4,30 @@
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
- * the S key, moves to the next Mode on a V-sign, in Navigate Mode orbits, spins and zooms the
- * camera with open hands, and in Slice Mode moves and tilts the Slice plane with an open palm.
+ * the S key, moves to the next Mode on a V-sign or the V key, in Navigate Mode orbits, spins
+ * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
+ * finger or the mouse and selects it with a pinch or a click, and in Slice Mode moves and
+ * tilts the Slice plane with an open palm.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
 import { createNavigator } from "./navigate";
-import { createPoseTracker, type Pose } from "./poses";
+import { createPoseTracker, type Pose, type PoseUpdate } from "./poses";
 import { createSlicer } from "./slice";
 
-/** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
+/** A point on the view, as fractions of its width from the left and its height from the top. */
+export interface ViewPoint {
+  xRel: number;
+  yRel: number;
+}
+
+/**
+ * Mouse input in screen pixels (x to the right, y down), as the page reports it; a move also
+ * says where on the view the pointer now is.
+ */
 export type MouseInput =
   | { kind: "pointerDown"; xPx: number; yPx: number }
-  | { kind: "pointerMove"; xPx: number; yPx: number }
+  | { kind: "pointerMove"; xPx: number; yPx: number; at: ViewPoint }
   | { kind: "pointerUp" }
   | { kind: "wheel"; deltaYPx: number };
 
@@ -77,7 +88,10 @@ export interface ViewState {
   camera: CameraState;
   /** How the Grains are coloured. */
   colourMode: ColourMode;
+  /** Where the pointing cursor is in Pick Mode, under a pointing finger or the mouse; null for none. */
+  cursor: ViewPoint | null;
   highlightedGrainId: number | null;
+  /** The Selected Grain; selecting another one puts the Pull-out back. */
   selectedGrainId: number | null;
   explodeAmount: number;
   pullOutOffsetUm: [number, number, number];
@@ -106,14 +120,24 @@ export interface Session {
    * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
    * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
-   * navigate.ts); in Slice while not frozen, move and tilt the Slice plane as the open palm rises,
-   * falls and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made
-   * in that time acts only once released and made again. A pinch in Pick that goes straight
+   * navigate.ts). In Pick while not frozen, a pointing finger moves the cursor and highlights
+   * the Grain under it, and a pinch while the cursor is shown makes the Highlighted Grain (or
+   * none, over the background) the Selected Grain;
+   * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
+   * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
+   * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
+   * Pose made in that time acts only once released and made again. A pinch in Pick that goes straight
    * into a V-sign has its Pull-out put back to where it was when the pinch began.
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
+}
+
+/** What the Session needs from outside: the GPU boundary. */
+export interface SessionDependencies {
+  /** The ID of the Grain drawn at point on the view (ray-cast into the scene), or null for none. */
+  grainAt(point: ViewPoint): number | null;
 }
 
 const ORBIT_RAD_PER_PX = Math.PI / 400;
@@ -124,6 +148,8 @@ const MIN_DISTANCE_REL = 1.2;
 const MAX_DISTANCE_REL = 20;
 // Time constant of the exponential easing towards the camera goal.
 const DAMPING_TIME_S = 0.1;
+/** A press and release of the mouse that moved it less than this is a click, not a drag. */
+const CLICK_SLOP_PX = 4;
 /** A fist made within this time of the last fist made is a double fist: it resets the camera. */
 const DOUBLE_FIST_WINDOW_MS = 700;
 /**
@@ -133,6 +159,7 @@ const DOUBLE_FIST_WINDOW_MS = 700;
 const MODE_COOLDOWN_MS = 400;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
 const MODES: readonly Mode[] = ["navigate", "pick", "slice"];
+const INDEX_TIP = 8; // landmark index in MediaPipe's hand model
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
@@ -144,15 +171,17 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
   ArrowRight: { type: "nextMicrostructure" },
   ArrowLeft: { type: "previousMicrostructure" },
   s: { type: "snapshot" },
+  // Lets the mouse reach Pick Mode without a webcam.
+  v: { type: "nextMode" },
 };
 
 /**
  * The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. The
- * Mode, camera, colour mode, tracked hands, their Poses and the frozen flag carry over.
+ * Mode, camera, colour mode, cursor, tracked hands, their Poses and the frozen flag carry over.
  */
 function grainViewOfNewMicrostructure(): Omit<
   ViewState,
-  "mode" | "camera" | "colourMode" | "hands" | "poses" | "frozen"
+  "mode" | "camera" | "colourMode" | "cursor" | "hands" | "poses" | "frozen"
 > {
   return {
     highlightedGrainId: null,
@@ -167,12 +196,15 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function createSession(): Session {
+export function createSession(
+  { grainAt }: SessionDependencies = { grainAt: () => null },
+): Session {
   const goal = isometricCamera();
   const view: ViewState = {
     mode: "navigate",
     camera: isometricCamera(),
     colourMode: "ipfZ",
+    cursor: null,
     ...grainViewOfNewMicrostructure(),
     hands: { presenter: [], ignored: [] },
     poses: [],
@@ -182,6 +214,10 @@ export function createSession(): Session {
   const navigator = createNavigator();
   const slicer = createSlicer();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
+  /** How far the mouse has moved since it was pressed, in pixels along x plus y. */
+  let dragLengthPx = 0;
+  /** Whether a pointing finger, not the mouse, put the cursor where it is. */
+  let cursorFromHand = false;
   /** When the last fist that did not complete a double fist was made. */
   let lastFistMs = -Infinity;
   let thumbsUpWasHeld = false;
@@ -228,6 +264,10 @@ export function createSession(): Session {
         view.highlightedGrainId = command.grainId;
         return;
       case "selectGrain":
+        // The Pull-out belongs to the Grain it moved; another Grain starts in its place.
+        if (command.grainId !== view.selectedGrainId) {
+          view.pullOutOffsetUm = [0, 0, 0];
+        }
         view.selectedGrainId = command.grainId;
         return;
       case "explode":
@@ -249,22 +289,49 @@ export function createSession(): Session {
         return;
       case "nextMode":
         view.mode = MODES[(MODES.indexOf(view.mode) + 1) % MODES.length] ?? view.mode;
+        // The cursor and the Highlighted Grain belong to pointing in Pick; the rest is kept.
+        view.cursor = null;
+        view.highlightedGrainId = null;
         return;
     }
   }
 
-  function commandsFor(input: MouseInput): Command[] {
+  /** Move the cursor to point (null: remove it) and highlight the Grain under it. */
+  function pointAt(point: ViewPoint | null): Command[] {
+    view.cursor = point;
+    const grainId = point === null ? null : grainAt(point);
+    if (grainId === view.highlightedGrainId) {
+      return [];
+    }
+    const command: Command = { type: "highlightGrain", grainId };
+    apply(command);
+    return [command];
+  }
+
+  /** Make the Highlighted Grain, or none, the Selected Grain. */
+  function selectHighlighted(): Command[] {
+    const command: Command = { type: "selectGrain", grainId: view.highlightedGrainId };
+    apply(command);
+    return [command];
+  }
+
+  function mouseCommands(input: MouseInput): Command[] {
     switch (input.kind) {
       case "pointerDown":
         dragFromPx = { xPx: input.xPx, yPx: input.yPx };
+        dragLengthPx = 0;
         return [];
-      case "pointerUp":
+      case "pointerUp": {
+        const clicked = dragFromPx !== null && dragLengthPx < CLICK_SLOP_PX;
         dragFromPx = null;
-        return [];
+        return clicked && view.mode === "pick" ? selectHighlighted() : [];
+      }
       case "pointerMove": {
         if (dragFromPx === null) {
-          return [];
+          cursorFromHand = false;
+          return view.mode === "pick" ? pointAt(input.at) : [];
         }
+        dragLengthPx += Math.abs(input.xPx - dragFromPx.xPx) + Math.abs(input.yPx - dragFromPx.yPx);
         // Dragging right turns the Microstructure right, so the camera goes left; dragging
         // down tips its top towards the viewer, so the camera goes up.
         const command: Command = {
@@ -273,20 +340,41 @@ export function createSession(): Session {
           deltaPolarRad: -(input.yPx - dragFromPx.yPx) * ORBIT_RAD_PER_PX,
         };
         dragFromPx = { xPx: input.xPx, yPx: input.yPx };
+        apply(command);
         return [command];
       }
-      case "wheel":
-        return [{ type: "zoom", factor: ZOOM_FACTOR_PER_100_PX ** (input.deltaYPx / 100) }];
+      case "wheel": {
+        const command: Command = { type: "zoom", factor: ZOOM_FACTOR_PER_100_PX ** (input.deltaYPx / 100) };
+        apply(command);
+        return [command];
+      }
     }
+  }
+
+  /**
+   * Move the cursor to the tip of a pointing finger and highlight the Grain under it. A hand that
+   * has started to change shape leaves the cursor where it was, so a point turning into a pinch
+   * selects the Grain it pointed at; another Pose, or no hands, removes a cursor a finger put
+   * there.
+   */
+  function pickCommands(update: PoseUpdate): Command[] {
+    const pointing = update.presenterHands.find(
+      ({ id, shown }, i) => shown === "point" && update.presenterPoses[i] === "point" && !deadIds.has(id),
+    );
+    const tip = pointing?.smoothed.landmarks[INDEX_TIP];
+    if (tip !== undefined) {
+      // The view is a mirror of the camera image, like the hand overlay.
+      cursorFromHand = true;
+      return pointAt({ xRel: 1 - tip.x, yRel: tip.y });
+    }
+    const otherPose = update.presenterPoses.some((pose) => pose !== null && pose !== "point" && pose !== "pinch");
+    // Hands take away only a cursor they put there, so the mouse still picks with the webcam on.
+    return cursorFromHand && (update.presenterHands.length === 0 || otherPose) ? pointAt(null) : [];
   }
 
   return {
     view,
-    handleMouse(input) {
-      const commands = commandsFor(input);
-      commands.forEach(apply);
-      return commands;
-    },
+    handleMouse: mouseCommands,
     handleKey(input) {
       const command = KEY_COMMANDS[input.key];
       if (command === undefined) {
@@ -331,9 +419,8 @@ export function createSession(): Session {
       }
       thumbsUpWasHeld = thumbsUpHeld;
       const pinchHeld = update.heldPoses.includes("pinch");
-      if (pinchHeld && !pinchWasHeld && !inCooldown && view.mode === "pick" && view.selectedGrainId !== null) {
-        pinchFromUm = view.pullOutOffsetUm;
-      } else if (!pinchHeld && pinchFromUm !== null) {
+      const pinchStarts = pinchHeld && !pinchWasHeld && !inCooldown;
+      if (!pinchHeld && pinchFromUm !== null) {
         // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
         if (update.presenterHands.some(({ shown }) => shown === "vSign")) {
           commands.push({ type: "pullOut", offsetUm: pinchFromUm });
@@ -348,6 +435,17 @@ export function createSession(): Session {
       }
       vSignWasHeld = vSignHeld;
       commands.forEach(apply);
+      const picking = view.mode === "pick" && !view.frozen && frame.timeMs >= cooldownUntilMs;
+      if (picking) {
+        commands.push(...pickCommands(update));
+        // Without a cursor a pinch selects nothing new: it only drags the Selected Grain.
+        if (pinchStarts && view.cursor !== null) {
+          commands.push(...selectHighlighted());
+        }
+      }
+      if (pinchStarts && view.mode === "pick" && view.selectedGrainId !== null) {
+        pinchFromUm = view.pullOutOffsetUm;
+      }
       const following = !view.frozen && frame.timeMs >= cooldownUntilMs;
       const hands = following
         ? update.presenterHands.map(({ id, smoothed, shown }, i) => {

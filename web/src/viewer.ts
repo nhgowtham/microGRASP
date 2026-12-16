@@ -1,8 +1,9 @@
 /**
  * Viewer: draws a Bundle with three.js as the Session's view state says. It holds no
  * interaction logic of its own. All Grains go into one BatchedMesh, so thousands of Grains stay
- * a few draw calls while each keeps its own colour (and later its own transform). A Slice plane
- * cuts the Grains away on the side its normal points to, and the Cap, a section of the
+ * a few draw calls while each keeps its own colour (and later its own transform). It also
+ * ray-casts from a point on the view to find the Grain drawn there, for picking. A Slice
+ * plane cuts the Grains away on the side its normal points to, and the Cap, a section of the
  * grain-ID volume coloured per Grain, closes them on the plane.
  */
 import {
@@ -20,15 +21,18 @@ import {
   NearestFilter,
   PerspectiveCamera,
   Plane,
+  Raycaster,
   SRGBColorSpace,
   Scene,
+  SphereGeometry,
+  Vector2,
   Vector3,
   type Camera,
   type Object3D,
 } from "three";
 import type { Bundle, ColourMode, Grain } from "./bundle";
 import { capImage } from "./cap";
-import type { SlicePlane, ViewState } from "./session";
+import type { SlicePlane, ViewPoint, ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
 export interface FrameRenderer {
@@ -57,9 +61,17 @@ export interface Viewer {
    * it as a PNG; the screen then goes back to its own resolution.
    */
   snapshot(view: ViewState, widthPx: number, heightPx: number, scale: number): Promise<Blob>;
+  /** The ID of the Grain drawn nearest at point in the frame last drawn, or null for none. */
+  grainAt(point: ViewPoint): number | null;
 }
 
 const FIELD_OF_VIEW_DEG = 35;
+/** How far the Highlighted and the Selected Grain are lightened towards white. */
+const HIGHLIGHT_LIGHTEN = 0.35;
+const SELECTED_LIGHTEN = 0.55;
+/** Radius of the 3D cursor, as a fraction of the Microstructure's bounding-sphere radius. */
+const CURSOR_RADIUS_REL = 0.04;
+const WHITE = new Color(1, 1, 1);
 
 export function createViewer(renderer: FrameRenderer): Viewer {
   const scene = new Scene();
@@ -74,6 +86,13 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   camera.add(headLight, headLight.target);
   scene.add(camera);
 
+  // The 3D cursor: a small sphere where the pointing ray meets the Grains.
+  const cursor = new Mesh(new SphereGeometry(1, 16, 12), new MeshBasicMaterial({ color: 0xffffff }));
+  cursor.name = "cursor";
+  cursor.visible = false;
+  scene.add(cursor);
+  const raycaster = new Raycaster();
+
   let grains: BatchedMesh | null = null;
   let bundleShown: Bundle | null = null;
   const grainMaterial = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
@@ -86,12 +105,45 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   scene.add(cap);
   // What the Cap shows now, to redraw it only when the plane or colour mode changes.
   let shownCap: { plane: SlicePlane; colourMode: ColourMode } | null = null;
-  // The Grain behind each batch instance, in instance order, and the colour mode they show.
+    // The Grain behind each batch instance, in instance order, and the colours they show.
   let instanceGrains: Grain[] = [];
-  let shownColourMode: ColourMode | null = null;
+  let shownColours: { colourMode: ColourMode; highlighted: number | null; selected: number | null } | null =
+    null;
   const centreUm = new Vector3();
   let radiusUm = 1;
   let sizePx = { widthPx: 0, heightPx: 0 };
+
+  /**
+   * Aim the raycaster through point; return where its ray first meets a Grain, and which batch
+   * instance it meets.
+   */
+  function hitAt(point: ViewPoint): { pointUm: Vector3; batchId: number } | null {
+    // From fractions of the view (y down) to normalised device coordinates (y up).
+    raycaster.setFromCamera(new Vector2(2 * point.xRel - 1, 1 - 2 * point.yRel), camera);
+    if (grains === null) {
+      return null;
+    }
+    const [hit] = raycaster.intersectObject(grains);
+    return hit?.batchId === undefined ? null : { pointUm: hit.point, batchId: hit.batchId };
+  }
+
+  /**
+   * Put the cursor on the Grain under point or, over the background, as deep as the
+   * Microstructure's centre; hide it with no point.
+   */
+  function placeCursor(point: ViewPoint | null): void {
+    cursor.visible = point !== null;
+    if (point === null) {
+      return;
+    }
+    const hit = hitAt(point);
+    if (hit === null) {
+      raycaster.ray.closestPointToPoint(centreUm, cursor.position);
+    } else {
+      cursor.position.copy(hit.pointUm);
+    }
+    cursor.scale.setScalar(CURSOR_RADIUS_REL * radiusUm);
+  }
 
   /** Cut the Grains at the view's Slice plane and draw its Cap, or show them whole. */
   function showSlice(view: ViewState): void {
@@ -180,7 +232,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         grains.addInstance(grains.addGeometry(geometry));
       }
       instanceGrains = geometries.map(({ grain }) => grain);
-      shownColourMode = null;
+      shownColours = null;
       bundleShown = bundle;
       shownCap = null;
       scene.add(grains);
@@ -192,13 +244,29 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         renderer.setSize(widthPx, heightPx);
         camera.aspect = widthPx / Math.max(heightPx, 1);
       }
-      if (grains !== null && view.colourMode !== shownColourMode) {
+      const colours = {
+        colourMode: view.colourMode,
+        highlighted: view.highlightedGrainId,
+        selected: view.selectedGrainId,
+      };
+      if (
+        grains !== null &&
+        (shownColours?.colourMode !== colours.colourMode ||
+          shownColours.highlighted !== colours.highlighted ||
+          shownColours.selected !== colours.selected)
+      ) {
         const colour = new Color();
         instanceGrains.forEach((grain, instance) => {
           const [r, g, b] = grain.colours[view.colourMode];
-          grains?.setColorAt(instance, colour.setRGB(r, g, b, SRGBColorSpace));
+          colour.setRGB(r, g, b, SRGBColorSpace);
+          if (grain.id === colours.selected) {
+            colour.lerp(WHITE, SELECTED_LIGHTEN);
+          } else if (grain.id === colours.highlighted) {
+            colour.lerp(WHITE, HIGHLIGHT_LIGHTEN);
+          }
+          grains?.setColorAt(instance, colour);
         });
-        shownColourMode = view.colourMode;
+        shownColours = colours;
       }
       showSlice(view);
       const { azimuthRad, polarRad, distanceRel } = view.camera;
@@ -212,7 +280,14 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       camera.far = distanceUm + 2 * radiusUm;
       camera.updateProjectionMatrix();
       camera.lookAt(centreUm);
+      camera.updateMatrixWorld();
+      placeCursor(view.cursor);
       renderer.render(scene, camera);
+    },
+
+    grainAt(point) {
+      const hit = hitAt(point);
+      return hit === null ? null : (instanceGrains[hit.batchId]?.id ?? null);
     },
 
     snapshot(view, widthPx, heightPx, scale) {

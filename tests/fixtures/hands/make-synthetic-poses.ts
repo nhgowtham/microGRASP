@@ -548,6 +548,24 @@ write(
   ),
 );
 
+// Pick. A pointing hand, still, then moved to the presenter's right by a third of the image
+// height, held, then pinched where it stopped.
+const pointThenPinch = (moveDx: number, seed: number) =>
+  oneHand(
+    [
+      [null, 100],
+      ["point", 500],
+      ["point", 400, { dx: moveDx }],
+      ["point", 300],
+      ["pinch", 400],
+      ["openPalm", 400],
+    ],
+    seed,
+  );
+write("pick-point-and-pinch.json", pointThenPinch(-0.33, 41));
+// The same, without the move: the pinch is made where the hand started.
+write("pick-pinch-in-place.json", pointThenPinch(0, 42));
+
 // Slice. An open palm, held still, raised by a fifth of the image height, held, then lowered
 // by three fifths of it, which takes the Slice plane past the bottom of the Microstructure.
 write(
@@ -561,7 +579,7 @@ write(
       ["openPalm", 1000, { dy: 0.6 }],
       ["openPalm", 400],
     ],
-    41,
+    51,
   ),
 );
 
@@ -580,6 +598,6 @@ write(
       ["openPalm", 400, { rollDeg: -25 }],
       ["openPalm", 400],
     ],
-    42,
+    52,
   ),
 );

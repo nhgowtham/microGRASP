@@ -31,8 +31,8 @@ describe("mouse drag", () => {
 
     const commands = [
       session.handleMouse({ kind: "pointerDown", xPx: 10, yPx: 10 }),
-      session.handleMouse({ kind: "pointerMove", xPx: 60, yPx: 35 }),
-      session.handleMouse({ kind: "pointerMove", xPx: 110, yPx: 60 }),
+      session.handleMouse({ kind: "pointerMove", xPx: 60, yPx: 35, at: { xRel: 0.5, yRel: 0.5 } }),
+      session.handleMouse({ kind: "pointerMove", xPx: 110, yPx: 60, at: { xRel: 0.5, yRel: 0.5 } }),
       session.handleMouse({ kind: "pointerUp" }),
     ].flat();
     settle(session);
@@ -50,7 +50,7 @@ describe("mouse drag", () => {
   it("does nothing when the button is not held", () => {
     const session = createSession();
 
-    const commands = session.handleMouse({ kind: "pointerMove", xPx: 300, yPx: 300 });
+    const commands = session.handleMouse({ kind: "pointerMove", xPx: 300, yPx: 300, at: { xRel: 0.5, yRel: 0.5 } });
     settle(session);
 
     expect(commands).toEqual([]);
@@ -60,7 +60,7 @@ describe("mouse drag", () => {
   it("damps the camera: it eases towards the new angle instead of jumping", () => {
     const session = createSession();
     session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
-    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 0 });
+    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 0, at: { xRel: 0.5, yRel: 0.5 } });
 
     session.tick(1 / 60);
     const afterOneFrame = session.view.camera.azimuthRad;
@@ -75,7 +75,7 @@ describe("mouse drag", () => {
   it("stops the camera short of the poles", () => {
     const session = createSession();
     session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
-    session.handleMouse({ kind: "pointerMove", xPx: 0, yPx: -2000 });
+    session.handleMouse({ kind: "pointerMove", xPx: 0, yPx: -2000, at: { xRel: 0.5, yRel: 0.5 } });
     settle(session);
 
     expect(session.view.camera.polarRad).toBeGreaterThan(0);
@@ -134,7 +134,7 @@ describe("changing Microstructure", () => {
   it("clears Selected Grain, Explode, Pull-out and Slice plane but keeps the camera angle", () => {
     const session = createSession();
     session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
-    session.handleMouse({ kind: "pointerMove", xPx: 100, yPx: 50 });
+    session.handleMouse({ kind: "pointerMove", xPx: 100, yPx: 50, at: { xRel: 0.5, yRel: 0.5 } });
     session.handleMouse({ kind: "pointerUp" });
     session.run({ type: "highlightGrain", grainId: 7 });
     session.run({ type: "selectGrain", grainId: 7 });
@@ -200,7 +200,7 @@ describe("resetting the camera", () => {
     const session = createSession();
     // Drag 2¼ turns to the right (the camera goes left) and zoom out.
     session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
-    session.handleMouse({ kind: "pointerMove", xPx: 1800, yPx: 100 });
+    session.handleMouse({ kind: "pointerMove", xPx: 1800, yPx: 100, at: { xRel: 0.5, yRel: 0.5 } });
     session.handleMouse({ kind: "pointerUp" });
     session.handleMouse({ kind: "wheel", deltaYPx: 300 });
     settle(session);
