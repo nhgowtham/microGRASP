@@ -153,3 +153,14 @@ def test_a_file_the_core_cannot_read_is_refused_with_the_reason(tmp_path: Path) 
     assert status == 422
     assert reason.startswith("notes.txt: unsupported file type '.txt'")
     assert cors == PAGE_ORIGIN
+
+
+def test_a_second_helper_cannot_take_the_port_of_a_running_one(tmp_path: Path) -> None:
+    # The web app finds the helper by its port, so two helpers on one port would race silently.
+    # On Windows SO_REUSEADDR alone would let the second bind it.
+    first = make_server(tmp_path / "cache", "0.1.0", port=0)
+    try:
+        with pytest.raises(OSError):
+            make_server(tmp_path / "cache", "0.1.0", port=first.server_address[1])
+    finally:
+        first.server_close()
