@@ -1,4 +1,5 @@
 import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
+import { openGallery, type Gallery } from "./gallery";
 import { TrackerError, type HandFrame } from "./hands";
 import { createLegend } from "./legend";
 import { createHandOverlay } from "./overlay";
@@ -9,7 +10,10 @@ import { createViewer, type FrameRenderer } from "./viewer";
 export interface AppDependencies {
   /** Make the WebGL renderer that draws into canvas (the GPU boundary). */
   createRenderer(canvas: HTMLCanvasElement): FrameRenderer;
-  /** The page's query string; `?bundle=<url>` opens that Bundle on start. */
+  /**
+   * The page's query string; `?bundle=<url>` opens that Bundle on start, `?gallery=<url>` the
+   * Gallery whose gallery.json is at url.
+   */
   search: string;
   fetchFile?: typeof fetch;
   /**
@@ -19,7 +23,10 @@ export interface AppDependencies {
   startTracker?(onFrame: (frame: HandFrame) => void): Promise<void>;
 }
 
-/** Render the microGRASP page into `root`: a canvas that shows a dropped or linked Bundle. */
+/**
+ * Render the microGRASP page into `root`: a canvas that shows a dropped or linked Bundle, or the
+ * Microstructures of a linked Gallery, stepped through with the arrow keys.
+ */
 export function mountApp(root: HTMLElement, dependencies: AppDependencies): void {
   const heading = document.createElement("h1");
   heading.textContent = strings.appName;
@@ -45,22 +52,42 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   let shown: Bundle | null = null;
   startHandTracking(root, session, dependencies.startTracker);
 
+  let gallery: Gallery | null = null;
+  // Counts opens, so a slow load finishing after a newer one has started is not shown.
+  let latestOpen = 0;
+
   async function open(name: string, load: () => Promise<Bundle>): Promise<void> {
+    const thisOpen = (latestOpen += 1);
     status.textContent = strings.loading(name);
     try {
       const bundle = await load();
+      if (thisOpen !== latestOpen) {
+        return;
+      }
       viewer.show(bundle);
       legend.show(bundle, session.view.colourMode);
       shown = bundle;
-      status.textContent = bundle.sourceFile;
-    } catch (error) {
       status.textContent =
-        error instanceof BundleError ? error.message : strings.bundleUnreadable(String(error));
+        gallery === null
+          ? bundle.sourceFile
+          : strings.galleryPosition(bundle.sourceFile, gallery.index + 1, gallery.size);
+    } catch (error) {
+      if (thisOpen === latestOpen) {
+        status.textContent =
+          error instanceof BundleError ? error.message : strings.bundleUnreadable(String(error));
+      }
     }
   }
 
-  const bundleUrl = new URLSearchParams(dependencies.search).get("bundle");
-  if (bundleUrl !== null) {
+  const query = new URLSearchParams(dependencies.search);
+  const bundleUrl = query.get("bundle");
+  const galleryUrl = query.get("gallery");
+  if (galleryUrl !== null) {
+    void open(galleryUrl, async () => {
+      gallery = await openGallery(galleryUrl, dependencies.fetchFile);
+      return gallery.current();
+    });
+  } else if (bundleUrl !== null) {
     void open(bundleUrl, () => loadBundleFromUrl(bundleUrl, dependencies.fetchFile));
   }
 
@@ -71,6 +98,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     if (items !== undefined) {
       // Entries must be taken while the drop event runs; the browser empties the list after.
       const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []);
+      gallery = null;
       void open(strings.droppedBundle, async () => loadBundleFromFiles(await filesIn(entries)));
     }
   });
@@ -97,8 +125,19 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     if (event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
-    if (session.handleKey({ key: event.key.toLowerCase() }).length > 0 && shown !== null) {
-      legend.show(shown, session.view.colourMode);
+    // Letter keys work with Caps Lock or Shift; named keys such as ArrowRight stay as they are.
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    for (const command of session.handleKey({ key })) {
+      const current = gallery;
+      if (command.type === "nextColourMode" && shown !== null) {
+        legend.show(shown, session.view.colourMode);
+      } else if (command.type === "nextMicrostructure" && current !== null) {
+        event.preventDefault();
+        void open(strings.nextMicrostructure, () => current.step(1));
+      } else if (command.type === "previousMicrostructure" && current !== null) {
+        event.preventDefault();
+        void open(strings.previousMicrostructure, () => current.step(-1));
+      }
     }
   });
 

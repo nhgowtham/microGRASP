@@ -12,6 +12,14 @@ export const strings = {
   bundleFetchFailed: (url: string, status: number) => `Could not download ${url} (HTTP ${status}).`,
   webglUnavailable: (reason: string) =>
     `This browser cannot draw 3D graphics (WebGL is not available): ${reason}`,
+  galleryTooNew: (galleryVersion: number, viewerVersion: number) =>
+    `This Gallery has format version ${galleryVersion}, which is newer than this viewer ` +
+    `understands (up to version ${viewerVersion}). Open it in a newer microGRASP.`,
+  galleryEmpty: (url: string) => `The Gallery ${url} lists no Bundles.`,
+  nextMicrostructure: "the next Microstructure",
+  previousMicrostructure: "the previous Microstructure",
+  galleryPosition: (sourceFile: string, position: number, size: number) =>
+    `${sourceFile} (${position} of ${size}; arrow keys for the next or previous one)`,
   cameraRefused:
     "Camera access was refused, so hand tracking is off. The mouse still works; allow the " +
     "camera for this page and reload to use your hands.",

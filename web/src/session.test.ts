@@ -114,6 +114,60 @@ describe("mouse wheel", () => {
   });
 });
 
+describe("changing Microstructure", () => {
+  it("emits next and previous Microstructure Commands for the right and left arrow keys", () => {
+    const session = createSession();
+
+    expect(session.handleKey({ key: "ArrowRight" })).toEqual([
+      { type: "nextMicrostructure" },
+    ]);
+    expect(session.handleKey({ key: "ArrowLeft" })).toEqual([
+      { type: "previousMicrostructure" },
+    ]);
+    expect(session.handleKey({ key: "a" })).toEqual([]);
+  });
+
+  it("clears Selected Grain, Explode, Pull-out and Slice plane but keeps the camera angle", () => {
+    const session = createSession();
+    session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
+    session.handleMouse({ kind: "pointerMove", xPx: 100, yPx: 50 });
+    session.handleMouse({ kind: "pointerUp" });
+    session.run({ type: "highlightGrain", grainId: 7 });
+    session.run({ type: "selectGrain", grainId: 7 });
+    session.run({ type: "explode", amount: 0.6 });
+    session.run({ type: "pullOut", offsetUm: [3, 0, -2] });
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.25 } });
+    session.handleKey({ key: "c" });
+    settle(session);
+    const cameraBefore = { ...session.view.camera };
+    expect(session.view.selectedGrainId).toBe(7);
+
+    session.handleKey({ key: "ArrowRight" });
+    settle(session);
+
+    expect(session.view.highlightedGrainId).toBeNull();
+    expect(session.view.selectedGrainId).toBeNull();
+    expect(session.view.explodeAmount).toBe(0);
+    expect(session.view.pullOutOffsetUm).toEqual([0, 0, 0]);
+    expect(session.view.slicePlane).toBeNull();
+    expect(session.view.camera.azimuthRad).toBeCloseTo(cameraBefore.azimuthRad, 6);
+    expect(session.view.camera.polarRad).toBeCloseTo(cameraBefore.polarRad, 6);
+    expect(session.view.camera.distanceRel).toBeCloseTo(cameraBefore.distanceRel, 6);
+    expect(cameraBefore.azimuthRad).not.toBeCloseTo(Math.PI / 4, 2); // the drag moved it
+    expect(session.view.colourMode).toBe("phase"); // a preference, not part of the Microstructure
+  });
+
+  it("starts clean: nothing selected, assembled, no Pull-out and no Slice plane", () => {
+    const view = createSession().view;
+
+    expect(view.highlightedGrainId).toBeNull();
+    expect(view.selectedGrainId).toBeNull();
+    expect(view.explodeAmount).toBe(0);
+    expect(view.pullOutOffsetUm).toEqual([0, 0, 0]);
+    expect(view.slicePlane).toBeNull();
+  });
+});
+
 describe("the colour-mode key", () => {
   it("starts on IPF Z and cycles IPF X, Y, Z, phase and random, one Command per press", () => {
     const session = createSession();

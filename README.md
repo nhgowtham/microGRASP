@@ -15,6 +15,7 @@ uv run pyright
 ```
 
 Convert a raw file into a Bundle with `uv run micrograsp convert <file>`. Lab HDF5 voxel maps (nf-HEDM, DCT, ...) need a mapping file naming their datasets: `micrograsp convert scan.h5 --mapping lab.mapping.toml`; see `docs/hdf5-mapping.md`.
+`convert` takes many files at once (`micrograsp convert talk/*.dream3d`). `micrograsp info <file or Bundle>` prints the grain count, size, phases and any scaling down, and `micrograsp gallery <folder>` lists the folder's Bundles, in name order, in a `gallery.json`.
 
 ## Web app
 
@@ -29,6 +30,8 @@ pnpm lint && pnpm test && pnpm build
 
 To view a Microstructure, convert it and open the Bundle in the web app: drop the Bundle folder
 (or a .zip of it) on the page, or link to one with `?bundle=<url>`. Drag to orbit, scroll to zoom.
+Link to a Gallery with `?gallery=<url of gallery.json>` and step through it with the left and right
+arrow keys; the next Microstructure is preloaded.
 
 ```sh
 uv run micrograsp convert examples/dream3d/synthetic_cubic_24x20x16.dream3d
