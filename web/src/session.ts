@@ -102,8 +102,11 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
   ArrowLeft: { type: "previousMicrostructure" },
 };
 
-/** The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. */
-function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode"> {
+/**
+ * The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. The
+ * camera, colour mode and tracked hands carry over.
+ */
+function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode" | "hands"> {
   return {
     highlightedGrainId: null,
     selectedGrainId: null,
