@@ -100,7 +100,8 @@ export interface Session {
    * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
    * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
    * for the dwell time (in any Mode; holding it longer takes no more); and, in Navigate while
-   * not frozen, orbit, spin and zoom as the open hands move (see navigate.ts).
+   * not frozen, orbit, spin and zoom as the open hands move and swipe through the Gallery (see
+   * navigate.ts).
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -123,7 +124,7 @@ function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
 }
 
-/** Keys that trigger a Command; the same Commands swipes trigger later. */
+/** Keys that trigger a Command; the arrow keys trigger the same Commands as swipes. */
 const KEY_COMMANDS: Partial<Record<string, Command>> = {
   c: { type: "nextColourMode" },
   ArrowRight: { type: "nextMicrostructure" },
