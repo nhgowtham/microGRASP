@@ -16,7 +16,7 @@ import {
   type Camera,
   type Object3D,
 } from "three";
-import type { Bundle, ColourMode } from "./bundle";
+import type { Bundle, ColourMode, Grain } from "./bundle";
 import type { ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
@@ -26,8 +26,8 @@ export interface FrameRenderer {
 }
 
 export interface Viewer {
-  /** Replace what is shown with the Grains of bundle, coloured by colourMode. */
-  show(bundle: Bundle, colourMode?: ColourMode): void;
+  /** Replace what is shown with the Grains of bundle. */
+  show(bundle: Bundle): void;
   /** Draw one frame of view on a canvas of the given size. */
   render(view: ViewState, widthPx: number, heightPx: number): void;
 }
@@ -48,12 +48,15 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   scene.add(camera);
 
   let grains: BatchedMesh | null = null;
+  // The Grain behind each batch instance, in instance order, and the colour mode they show.
+  let instanceGrains: Grain[] = [];
+  let shownColourMode: ColourMode | null = null;
   const centreUm = new Vector3();
   let radiusUm = 1;
   let sizePx = { widthPx: 0, heightPx: 0 };
 
   return {
-    show(bundle, colourMode = "ipfZ") {
+    show(bundle) {
       if (grains !== null) {
         scene.remove(grains);
         grains.dispose();
@@ -84,12 +87,11 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         indexCount,
         new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 }),
       );
-      const colour = new Color();
-      for (const { grain, geometry } of geometries) {
-        const instance = grains.addInstance(grains.addGeometry(geometry));
-        const [r, g, b] = grain.colours[colourMode];
-        grains.setColorAt(instance, colour.setRGB(r, g, b, SRGBColorSpace));
+      for (const { geometry } of geometries) {
+        grains.addInstance(grains.addGeometry(geometry));
       }
+      instanceGrains = geometries.map(({ grain }) => grain);
+      shownColourMode = null;
       scene.add(grains);
     },
 
@@ -98,6 +100,14 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         sizePx = { widthPx, heightPx };
         renderer.setSize(widthPx, heightPx);
         camera.aspect = widthPx / Math.max(heightPx, 1);
+      }
+      if (grains !== null && view.colourMode !== shownColourMode) {
+        const colour = new Color();
+        instanceGrains.forEach((grain, instance) => {
+          const [r, g, b] = grain.colours[view.colourMode];
+          grains?.setColorAt(instance, colour.setRGB(r, g, b, SRGBColorSpace));
+        });
+        shownColourMode = view.colourMode;
       }
       const { azimuthRad, polarRad, distanceRel } = view.camera;
       const distanceUm = distanceRel * radiusUm;

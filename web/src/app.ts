@@ -1,5 +1,6 @@
 import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
 import { openGallery, type Gallery } from "./gallery";
+import { createLegend } from "./legend";
 import { createSession } from "./session";
 import { strings } from "./strings";
 import { createViewer, type FrameRenderer } from "./viewer";
@@ -39,6 +40,9 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   }
   const session = createSession();
   const viewer = createViewer(renderer);
+  const legend = createLegend();
+  root.append(legend.element);
+  let shown: Bundle | null = null;
 
   let gallery: Gallery | null = null;
   // Counts opens, so a slow load finishing after a newer one has started is not shown.
@@ -53,6 +57,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
         return;
       }
       viewer.show(bundle);
+      legend.show(bundle, session.view.colourMode);
+      shown = bundle;
       status.textContent =
         gallery === null
           ? bundle.sourceFile
@@ -76,22 +82,6 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   } else if (bundleUrl !== null) {
     void open(bundleUrl, () => loadBundleFromUrl(bundleUrl, dependencies.fetchFile));
   }
-
-  root.ownerDocument.addEventListener("keydown", (event) => {
-    for (const command of session.handleKey({ kind: "keyDown", key: event.key })) {
-      const current = gallery;
-      if (current === null) {
-        continue;
-      }
-      if (command.type === "nextMicrostructure") {
-        event.preventDefault();
-        void open(strings.nextMicrostructure, () => current.step(1));
-      } else if (command.type === "previousMicrostructure") {
-        event.preventDefault();
-        void open(strings.previousMicrostructure, () => current.step(-1));
-      }
-    }
-  });
 
   root.addEventListener("dragover", (event) => event.preventDefault());
   root.addEventListener("drop", (event) => {
@@ -121,6 +111,27 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     },
     { passive: false },
   );
+
+  document.addEventListener("keydown", (event) => {
+    // Leave shortcuts such as Ctrl+C to the browser.
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    // Letter keys work with Caps Lock or Shift; named keys such as ArrowRight stay as they are.
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    for (const command of session.handleKey({ key })) {
+      const current = gallery;
+      if (command.type === "nextColourMode" && shown !== null) {
+        legend.show(shown, session.view.colourMode);
+      } else if (command.type === "nextMicrostructure" && current !== null) {
+        event.preventDefault();
+        void open(strings.nextMicrostructure, () => current.step(1));
+      } else if (command.type === "previousMicrostructure" && current !== null) {
+        event.preventDefault();
+        void open(strings.previousMicrostructure, () => current.step(-1));
+      }
+    }
+  });
 
   let lastFrameMs: number | null = null;
   const frame = (nowMs: number): void => {

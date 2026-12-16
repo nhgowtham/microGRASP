@@ -118,13 +118,13 @@ describe("changing Microstructure", () => {
   it("emits next and previous Microstructure Commands for the right and left arrow keys", () => {
     const session = createSession();
 
-    expect(session.handleKey({ kind: "keyDown", key: "ArrowRight" })).toEqual([
+    expect(session.handleKey({ key: "ArrowRight" })).toEqual([
       { type: "nextMicrostructure" },
     ]);
-    expect(session.handleKey({ kind: "keyDown", key: "ArrowLeft" })).toEqual([
+    expect(session.handleKey({ key: "ArrowLeft" })).toEqual([
       { type: "previousMicrostructure" },
     ]);
-    expect(session.handleKey({ kind: "keyDown", key: "a" })).toEqual([]);
+    expect(session.handleKey({ key: "a" })).toEqual([]);
   });
 
   it("clears Selected Grain, Explode, Pull-out and Slice plane but keeps the camera angle", () => {
@@ -137,11 +137,12 @@ describe("changing Microstructure", () => {
     session.run({ type: "explode", amount: 0.6 });
     session.run({ type: "pullOut", offsetUm: [3, 0, -2] });
     session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.25 } });
+    session.handleKey({ key: "c" });
     settle(session);
     const cameraBefore = { ...session.view.camera };
     expect(session.view.selectedGrainId).toBe(7);
 
-    session.handleKey({ kind: "keyDown", key: "ArrowRight" });
+    session.handleKey({ key: "ArrowRight" });
     settle(session);
 
     expect(session.view.highlightedGrainId).toBeNull();
@@ -153,6 +154,7 @@ describe("changing Microstructure", () => {
     expect(session.view.camera.polarRad).toBeCloseTo(cameraBefore.polarRad, 6);
     expect(session.view.camera.distanceRel).toBeCloseTo(cameraBefore.distanceRel, 6);
     expect(cameraBefore.azimuthRad).not.toBeCloseTo(Math.PI / 4, 2); // the drag moved it
+    expect(session.view.colourMode).toBe("phase"); // a preference, not part of the Microstructure
   });
 
   it("starts clean: nothing selected, assembled, no Pull-out and no Slice plane", () => {
@@ -163,5 +165,28 @@ describe("changing Microstructure", () => {
     expect(view.explodeAmount).toBe(0);
     expect(view.pullOutOffsetUm).toEqual([0, 0, 0]);
     expect(view.slicePlane).toBeNull();
+  });
+});
+
+describe("the colour-mode key", () => {
+  it("starts on IPF Z and cycles IPF X, Y, Z, phase and random, one Command per press", () => {
+    const session = createSession();
+    const modes = [session.view.colourMode];
+    const commands = [];
+
+    for (let press = 0; press < 5; press += 1) {
+      commands.push(...session.handleKey({ key: "c" }));
+      modes.push(session.view.colourMode);
+    }
+
+    expect(modes).toEqual(["ipfZ", "phase", "random", "ipfX", "ipfY", "ipfZ"]);
+    expect(commands).toEqual(Array(5).fill({ type: "nextColourMode" }));
+  });
+
+  it("ignores other keys", () => {
+    const session = createSession();
+
+    expect(session.handleKey({ key: "x" })).toEqual([]);
+    expect(session.view.colourMode).toBe("ipfZ");
   });
 });

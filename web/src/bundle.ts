@@ -29,8 +29,15 @@ export interface Grain {
   colours: Record<ColourMode, Rgb>;
 }
 
+export interface Phase {
+  id: number;
+  /** Hermann-Mauguin symbol of the phase's Laue group, such as "m-3m". */
+  laueGroup: string;
+}
+
 export interface Bundle {
   sourceFile: string;
+  phases: Phase[];
   /** Voxel size along x, y, z in µm. */
   spacingUm: [number, number, number];
   /** Position of the corner of voxel (0, 0, 0) in µm. */
@@ -96,6 +103,7 @@ interface GrainTableJson {
   metadata: {
     bundle_format_version: number;
     source_file: string;
+    phases: Record<string, { laue_group: string }>;
     spacing_um: [number, number, number];
     origin_um: [number, number, number];
     id_volume: { shape_zyx: [number, number, number] };
@@ -124,6 +132,10 @@ async function parseBundle(files: Map<string, Uint8Array>): Promise<Bundle> {
   const meshes = await parseScene(requireFile(files, SCENE));
   return {
     sourceFile: table.metadata.source_file,
+    phases: Object.entries(table.metadata.phases).map(([id, phase]) => ({
+      id: Number(id),
+      laueGroup: phase.laue_group,
+    })),
     spacingUm: table.metadata.spacing_um,
     originUm: table.metadata.origin_um,
     shapeZyx: table.metadata.id_volume.shape_zyx,

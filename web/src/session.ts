@@ -1,8 +1,10 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
- * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom and the
- * arrow keys that step through the Gallery; hand frames from the tracker arrive here later.
+ * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
+ * colour-mode key and the arrow keys that step through the Gallery; hand frames from the
+ * tracker arrive here later.
  */
+import type { ColourMode } from "./bundle";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
 export type MouseInput =
@@ -11,8 +13,10 @@ export type MouseInput =
   | { kind: "pointerUp" }
   | { kind: "wheel"; deltaYPx: number };
 
-/** Keyboard input, with key as KeyboardEvent.key reports it. */
-export type KeyInput = { kind: "keyDown"; key: string };
+/** A key press, named as KeyboardEvent.key names it. */
+export interface KeyInput {
+  key: string;
+}
 
 /** A Slice plane: points p with dot(normal, p - centre) = offsetRel × bounding-sphere radius. */
 export interface SlicePlane {
@@ -25,6 +29,7 @@ export type Command =
   | { type: "orbit"; deltaAzimuthRad: number; deltaPolarRad: number }
   /** Multiply the camera distance by factor (> 1 moves away). */
   | { type: "zoom"; factor: number }
+  | { type: "nextColourMode" }
   /** Move to the next or previous Microstructure in the Gallery. */
   | { type: "nextMicrostructure" }
   | { type: "previousMicrostructure" }
@@ -50,6 +55,8 @@ export interface CameraState {
 export interface ViewState {
   /** The camera as shown now, damped towards where the Commands sent it. */
   camera: CameraState;
+  /** How the Grains are coloured. */
+  colourMode: ColourMode;
   highlightedGrainId: number | null;
   selectedGrainId: number | null;
   explodeAmount: number;
@@ -77,6 +84,7 @@ const MIN_DISTANCE_REL = 1.2;
 const MAX_DISTANCE_REL = 20;
 // Time constant of the exponential easing towards the camera goal.
 const DAMPING_TIME_S = 0.1;
+const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
@@ -84,12 +92,13 @@ function isometricCamera(): CameraState {
 
 /** Keys that trigger a Command; the same Commands swipes trigger later. */
 const KEY_COMMANDS: Partial<Record<string, Command>> = {
+  c: { type: "nextColourMode" },
   ArrowRight: { type: "nextMicrostructure" },
   ArrowLeft: { type: "previousMicrostructure" },
 };
 
 /** The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. */
-function grainViewOfNewMicrostructure(): Omit<ViewState, "camera"> {
+function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode"> {
   return {
     highlightedGrainId: null,
     selectedGrainId: null,
@@ -105,7 +114,11 @@ function clamp(value: number, min: number, max: number): number {
 
 export function createSession(): Session {
   const goal = isometricCamera();
-  const view: ViewState = { camera: isometricCamera(), ...grainViewOfNewMicrostructure() };
+  const view: ViewState = {
+    camera: isometricCamera(),
+    colourMode: "ipfZ",
+    ...grainViewOfNewMicrostructure(),
+  };
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
@@ -121,9 +134,14 @@ export function createSession(): Session {
       case "zoom":
         goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
         return;
+      case "nextColourMode": {
+        const next = (COLOUR_MODES.indexOf(view.colourMode) + 1) % COLOUR_MODES.length;
+        view.colourMode = COLOUR_MODES[next] ?? view.colourMode;
+        return;
+      }
       case "nextMicrostructure":
       case "previousMicrostructure":
-        // A new Microstructure starts clean, but from the same camera angle.
+        // A new Microstructure starts clean, but from the same camera angle and colour mode.
         Object.assign(view, grainViewOfNewMicrostructure());
         return;
       case "highlightGrain":
