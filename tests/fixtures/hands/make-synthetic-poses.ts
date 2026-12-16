@@ -347,7 +347,7 @@ const twoHands = (spread: number, seed: number) => {
     ["openPalm", 500, { dx: outwards * spread }],
     ["openPalm", 400],
     ["openPalm", 500, { dx: -outwards * spread }],
-    ["openPalm", 300],
+    ["openPalm", 600],
   ];
   return record(
     [

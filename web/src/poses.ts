@@ -24,10 +24,11 @@ export interface PoseUpdate {
    */
   heldPoses: Pose[];
   /**
-   * Each Presenter hand with its landmarks smoothed, in the order given, and an id that stays
-   * the same for as long as the hand is followed from frame to frame.
+   * Each Presenter hand with its landmarks smoothed, in the order given; an id that stays the
+   * same for as long as the hand is followed from frame to frame; and the Pose this frame shows,
+   * held or not (null for none).
    */
-  presenterHands: { id: number; smoothed: TrackedHand }[];
+  presenterHands: { id: number; smoothed: TrackedHand; shown: Pose | null }[];
 }
 
 export interface PoseTracker {
@@ -289,7 +290,7 @@ export function createPoseTracker(): PoseTracker {
       return {
         presenterPoses: current.map((track) => track.held),
         heldPoses: tracks.flatMap((track) => (track.held === null ? [] : [track.held])),
-        presenterHands: followed.map(({ track, smoothed }) => ({ id: track.id, smoothed })),
+        presenterHands: followed.map(({ track, smoothed }) => ({ id: track.id, smoothed, shown: track.seen })),
       };
     },
   };

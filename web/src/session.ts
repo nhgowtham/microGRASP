@@ -292,7 +292,12 @@ export function createSession(): Session {
       commands.forEach(apply);
       const navigating = view.mode === "navigate" && !view.frozen;
       const hands = navigating
-        ? update.presenterHands.map(({ id, smoothed }, i) => ({ id, smoothed, pose: update.presenterPoses[i] ?? null }))
+        ? update.presenterHands.map(({ id, smoothed, shown }, i) => {
+            // A held Pose outlasts its shape by the release dwell; a hand that has started to
+            // change shape (a thumbs-up turns the whole hand) must not move the camera.
+            const held = update.presenterPoses[i] ?? null;
+            return { id, smoothed, pose: shown === held ? held : null };
+          })
         : [];
       const moves = navigator.update(frame.timeMs, frame.imageAspect, hands);
       moves.forEach(apply);

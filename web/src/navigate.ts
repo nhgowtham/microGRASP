@@ -157,8 +157,21 @@ function zoom(
   return { last, commands: [{ type: "zoom", factor: Math.exp(-change * ZOOM_GAIN) }] };
 }
 
+/** Whether two frames' gestures are the same gesture by the same hands. */
+function sameGesture(a: Last, b: Last): boolean {
+  if (a?.gesture === "orbit" && b?.gesture === "orbit") {
+    return a.id === b.id;
+  }
+  if (a?.gesture === "zoom" && b?.gesture === "zoom") {
+    return a.ids[0] === b.ids[0] && a.ids[1] === b.ids[1];
+  }
+  return false;
+}
+
 export function createNavigator(): Navigator {
   let last: Last = null;
+  /** The last frame's Commands, held back until this frame shows the gesture still going on. */
+  let pending: Command[] = [];
 
   return {
     update(timeMs, imageAspect, hands) {
@@ -170,8 +183,14 @@ export function createNavigator(): Navigator {
           : b === undefined
             ? orbit(last, timeMs, imageAspect, a)
             : zoom(last, timeMs, imageAspect, [a, b]);
+      // A hand that starts to change shape can still read as an open palm for a frame while it
+      // already turns (a thumbs-up turns the whole hand), so a frame's motion counts only once
+      // the next frame shows the same gesture: one frame of delay, which the camera's easing
+      // hides.
+      const released = sameGesture(last, gesture.last) ? pending : [];
+      pending = gesture.commands;
       last = gesture.last;
-      return gesture.commands;
+      return released;
     },
   };
 }

@@ -124,7 +124,7 @@ describe("twisting an open hand in Navigate", () => {
 describe("two open hands in Navigate", () => {
   // navigate-zoom.json: two open palms from 100 ms, a third of the image width apart; spread
   // apart by a quarter of the image height in all from 600 to 1100 ms, held, and brought back
-  // together from 1500 to 2000 ms.
+  // together from 1500 to 2000 ms, then held to 2600 ms.
   const steps = replayFixture("navigate-zoom.json");
 
   /** The zoom Commands of the steps from fromMs up to toMs, multiplied together. */
@@ -148,10 +148,10 @@ describe("two open hands in Navigate", () => {
   });
 
   it("zooms back out as they close again", () => {
-    const close = zoomBetween(1500, 2400);
+    const close = zoomBetween(1500, 2700);
 
     expect(close).toBeCloseTo(1 / zoomBetween(600, 1500), 1);
-    expect(cameraAt(steps, 2400).distanceRel).toBeCloseTo(cameraAt(steps, 600).distanceRel, 1);
+    expect(cameraAt(steps, 2700).distanceRel).toBeCloseTo(cameraAt(steps, 600).distanceRel, 1);
   });
 
   it("does not orbit while zooming", () => {
@@ -194,4 +194,18 @@ describe("a double fist", () => {
 
     expect(types.filter((type) => type !== "orbit")).toEqual(["freeze", "unfreeze", "freeze", "unfreeze"]);
   });
+});
+
+describe("an open hand changing to another Pose in Navigate", () => {
+  it.each(["pose-thumbs-up.json", "pose-fist.json", "pose-point.json", "pose-pinch.json", "pose-v-sign.json"])(
+    "does not orbit, spin or zoom the camera as it changes: %s",
+    (name) => {
+      // An open palm held still, another Pose from 400 to 1000 ms, then an open palm again. A
+      // thumbs-up turns the whole hand about the wrist, which must not read as a twist.
+      const steps = replayFixture(name);
+
+      const moves = steps.flatMap(({ commands }) => commands).filter((c) => c.type === "orbit" || c.type === "zoom");
+      expect(moves).toEqual([]);
+    },
+  );
 });
