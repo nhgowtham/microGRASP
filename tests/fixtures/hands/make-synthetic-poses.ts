@@ -432,6 +432,24 @@ write(
   ),
 );
 
+// A V-sign, then straight into a thumbs-up, made during the Mode cooldown, that the tracker
+// loses for two frames after the cooldown is over.
+write(
+  "mode-v-sign-then-thumbs-up-with-dropout.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["thumbsUp", 400],
+      [null, 2 * FRAME_MS],
+      ["thumbsUp", 300],
+      ["openPalm", 400],
+    ],
+    36,
+  ),
+);
+
 // A V-sign, then straight into a fist, made during the Mode cooldown.
 write(
   "mode-v-sign-then-fist.json",

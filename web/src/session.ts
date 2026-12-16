@@ -183,9 +183,10 @@ export function createSession(): Session {
   let lastFistMs = -Infinity;
   let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
+  let pinchWasHeld = false;
   let cooldownUntilMs = -Infinity;
-  /** The held Pose of each Presenter hand in the last frame, by tracking id. */
-  let heldById = new Map<number, Pose | null>();
+  /** The held Pose of each Presenter hand when last seen, by tracking id. */
+  const heldById = new Map<number, Pose | null>();
   /** Presenter hands whose held Pose was made during the Mode cooldown, by tracking id. */
   const deadIds = new Set<number>();
   /** The Pull-out when the pinch now held in Pick began, while there is one. */
@@ -297,8 +298,8 @@ export function createSession(): Session {
       const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);
       view.poses = update.presenterPoses;
       const inCooldown = frame.timeMs < cooldownUntilMs;
-      const held = update.presenterHands.map(({ id }, i) => ({ id, pose: update.presenterPoses[i] ?? null }));
-      for (const { id, pose } of held) {
+      update.presenterHands.forEach(({ id }, i) => {
+        const pose = update.presenterPoses[i] ?? null;
         if (pose !== (heldById.get(id) ?? null)) {
           if (pose !== null && pose !== "fist" && inCooldown) {
             deadIds.add(id);
@@ -306,15 +307,8 @@ export function createSession(): Session {
             deadIds.delete(id);
           }
         }
-      }
-      heldById = new Map(held.map(({ id, pose }) => [id, pose]));
-      // Every held Pose, lost hands' too, except those made during the cooldown.
-      const livePoses = [...update.heldPoses];
-      for (const { id, pose } of held) {
-        if (pose !== null && deadIds.has(id)) {
-          livePoses.splice(livePoses.indexOf(pose), 1);
-        }
-      }
+        heldById.set(id, pose);
+      });
       const commands: Command[] = [];
       const fistHeld = update.heldPoses.includes("fist");
       if (fistHeld && !view.frozen) {
@@ -327,13 +321,14 @@ export function createSession(): Session {
       } else if (!fistHeld && view.frozen) {
         commands.push({ type: "unfreeze" });
       }
-      const thumbsUpHeld = livePoses.includes("thumbsUp");
-      if (thumbsUpHeld && !thumbsUpWasHeld) {
+      // A Pose first held during the cooldown is swallowed: holding it on does nothing more.
+      const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
+      if (thumbsUpHeld && !thumbsUpWasHeld && !inCooldown) {
         commands.push({ type: "snapshot" });
       }
       thumbsUpWasHeld = thumbsUpHeld;
-      const pinchHeld = livePoses.includes("pinch");
-      if (pinchHeld && pinchFromUm === null && view.mode === "pick" && view.selectedGrainId !== null) {
+      const pinchHeld = update.heldPoses.includes("pinch");
+      if (pinchHeld && !pinchWasHeld && !inCooldown && view.mode === "pick" && view.selectedGrainId !== null) {
         pinchFromUm = view.pullOutOffsetUm;
       } else if (!pinchHeld && pinchFromUm !== null) {
         // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
@@ -342,8 +337,9 @@ export function createSession(): Session {
         }
         pinchFromUm = null;
       }
-      const vSignHeld = livePoses.includes("vSign");
-      if (vSignHeld && !vSignWasHeld) {
+      pinchWasHeld = pinchHeld;
+      const vSignHeld = update.heldPoses.includes("vSign");
+      if (vSignHeld && !vSignWasHeld && !inCooldown) {
         commands.push({ type: "nextMode" });
         cooldownUntilMs = frame.timeMs + MODE_COOLDOWN_MS;
       }

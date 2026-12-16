@@ -62,6 +62,13 @@ describe("the Mode cooldown after a V-sign", () => {
     expect(timedCommands(steps).map(({ type }) => type)).toEqual(["nextMode"]);
   });
 
+  it("keeps a thumbs-up made during it dead when the tracker loses the hand for a moment", () => {
+    // mode-v-sign-then-thumbs-up-with-dropout.json: as above, with no hand at 1100 and 1133 ms.
+    const steps = replayFixture("mode-v-sign-then-thumbs-up-with-dropout.json");
+
+    expect(timedCommands(steps).map(({ type }) => type)).toEqual(["nextMode"]);
+  });
+
   it("keeps an open palm made during it from moving the camera until the hand is opened afresh", () => {
     // mode-v-sign-then-orbit.json: from Slice, a V-sign at 400 ms, straight into an open palm
     // that moves from 1000 to 1500 ms; the hand relaxes at 1800 ms, opens again at 2100 ms and
