@@ -5,7 +5,8 @@ import { loadBundleFromHelper } from "./helper";
 import { createLegend } from "./legend";
 import { createHud, type Hud } from "./hud";
 import { createRecorder, type Recorder } from "./rehearsal";
-import { createSession, type Command, type Session } from "./session";
+import type { Command } from "./commands";
+import { createSession, type Session } from "./session";
 import { strings } from "./strings";
 import { createTutorial } from "./tutorial";
 import { createViewer, type FrameRenderer } from "./viewer";
@@ -98,6 +99,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       if (thisOpen !== latestOpen) {
         return;
       }
+      // A dropped, linked or converted Bundle starts clean, as a Gallery step does.
+      session.showNewMicrostructure();
       viewer.show(bundle);
       legend.show(bundle, session.view.colourMode);
       shown = bundle;

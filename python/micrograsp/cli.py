@@ -72,7 +72,7 @@ def main() -> None:
         for source in args.sources:
             bundle_dir = source.with_suffix(".bundle")
             try:
-                scaled_down = convert(source, bundle_dir, mapping=args.mapping)
+                scaled_down = convert(source, bundle_dir, mapping_path=args.mapping)
             except (OSError, ValueError) as error:
                 # Carry on, so one bad file does not stop a batch; fail at the end.
                 print(f"micrograsp convert: {error}", file=sys.stderr)
@@ -85,7 +85,7 @@ def main() -> None:
             parser.exit(1)
     elif args.command == "info":
         try:
-            print(describe(args.path, mapping=args.mapping))
+            print(describe(args.path, mapping_path=args.mapping))
         except (OSError, ValueError) as error:
             parser.exit(1, f"micrograsp info: {error}\n")
     elif args.command == "gallery":

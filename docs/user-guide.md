@@ -40,7 +40,7 @@ There are four ways to open one:
 
   The helper converts the file on your computer (on 127.0.0.1:8737) and caches the Bundle, so a
   file opened before appears at once. It only answers the microGRASP web app itself (pages on
-  https://nhgowtham.github.io, and on http://localhost or http://127.0.0.1); other web sites you
+  http://localhost or http://127.0.0.1); other web sites you
   have open cannot send it files. Without the helper, the page says how to convert the file.
 - **The desktop app** (Linux and Windows) runs the helper itself, so raw files dragged into its
   window are converted and shown. See the README for installing it.
@@ -53,7 +53,7 @@ Convert one or many raw files into Bundles; each Bundle is written beside its fi
 `<name>.bundle`:
 
 ```sh
-uv run micrograsp convert sample.dream3d
+uv run micrograsp convert scan.dream3d
 uv run micrograsp convert talk/*.dream3d
 uv run micrograsp convert scan.h5 --mapping lab.mapping.toml
 ```
@@ -110,6 +110,12 @@ Keys:
 | S | Snapshot: a PNG at three times the screen's resolution with a transparent background, for slides. |
 | V | Next Mode. |
 | ← → | Previous or next Microstructure in the Gallery. |
+| F | Freeze the view, as a held fist; F again lets it go. |
+| I | Reset the camera to isometric, as a double fist. |
+| E | Explode the Grains; E again puts them back. |
+| P | Pull the Selected Grain out (up, by the Microstructure's radius); P again puts it back. |
+| ↑ ↓ | Move the Slice plane along its normal (a horizontal one through the centre to start with). |
+| T | Turn the Slice plane to the next sample axis: Z, X, Y, then Z again. |
 | H | Tutorial. |
 | R | Rehearsal: record your hands; R again saves the recording as a file. |
 | M | While rehearsing, mark a misfire (a Gesture that did the wrong thing). |

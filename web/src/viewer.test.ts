@@ -14,8 +14,11 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Plane,
+  Raycaster,
   SRGBColorSpace,
   Scene,
+  Vector2,
   Vector3,
   Vector4,
   type Camera,
@@ -200,13 +203,60 @@ describe("the viewer", () => {
     expect(clipping).toHaveLength(1);
     expect(clipping[0]?.distanceToPoint(new Vector3(17, 9.5, heightUm - 0.01))).toBeGreaterThan(0);
     expect(clipping[0]?.distanceToPoint(new Vector3(17, 9.5, heightUm + 0.01))).toBeLessThan(0);
-    // The Cap lies on the plane and shows the section of the grain-ID volume there.
+    // The Cap lies on the plane and shows the grain-ID volume there.
     expect(cap?.visible).toBe(true);
     const corners = cap?.geometry.getAttribute("position");
     for (let k = 0; k < (corners?.count ?? 0); k++) {
       expect(corners?.getZ(k)).toBeCloseTo(heightUm, 4);
     }
     expect((cap?.material.map?.image as { data: Uint8Array } | undefined)?.data).toEqual(capImage(bundle, plane, "ipfZ").rgba);
+  });
+
+  it("hides the Cap while the Grains are Exploded or pulled out, and picks no Grain on it then", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.1 } });
+    const capShown = (): boolean | undefined => {
+      viewer.render(session.view, 800, 600);
+      const caps: Object3D[] = [];
+      frames.at(-1)?.scene.traverse((object) => {
+        if (object instanceof Mesh && object.material instanceof MeshBasicMaterial && object.material.map instanceof DataTexture) {
+          caps.push(object);
+        }
+      });
+      return caps[0]?.visible;
+    };
+    const frame = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        session.tick(1 / 60);
+      }
+    };
+    expect(capShown()).toBe(true);
+
+    session.run({ type: "explode", amount: 1 });
+    frame(1 / 60);
+    expect(capShown()).toBe(false);
+    // The Cap's Grains are not where it would be drawn: the ray goes on to the Grains behind.
+    const heightUm = 14 + 0.1 * (Math.hypot(24, 25, 24) / 2);
+    session.run({ type: "nextMode" });
+    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 300, at: { xRel: 0.5, yRel: 0.5 } });
+    viewer.render(session.view, 800, 600);
+    expect(frames.at(-1)?.scene.getObjectByName("cursor")?.position.z).not.toBeCloseTo(heightUm, 3);
+
+    session.run({ type: "explode", amount: 0 });
+    frame(1.5);
+    expect(capShown()).toBe(true);
+
+    session.run({ type: "selectGrain", grainId: bundle.grains[0]?.id ?? null });
+    session.run({ type: "pullOut", offsetUm: [0, 0, 10] });
+    frame(1 / 60);
+    expect(capShown()).toBe(false);
+    session.run({ type: "pullOut", offsetUm: [0, 0, 0] });
+    frame(1.5);
+    expect(capShown()).toBe(true);
   });
 
   it("draws whole Grains and no Cap with no Slice plane", async () => {
@@ -255,6 +305,44 @@ describe("picking in the viewer", () => {
 
     expect(bundle.grains.map(({ id }) => id)).toContain(atCentre);
     expect(viewer.grainAt({ xRel: 0.02, yRel: 0.02 })).toBeNull();
+  });
+
+  it("does not pick the Grains cut away by the Slice plane: it picks the Cap's Grain on the plane", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    // Above the centre of the view, through the top of the box, which the plane below cuts
+    // away, and above that, through the cut-away top alone.
+    const onCap = { xRel: 0.5, yRel: 0.3 };
+    const cutAwayOnly = { xRel: 0.5, yRel: 0.2 };
+    const [wholeOnCap, wholeCutAwayOnly] = [viewer.grainAt(onCap), viewer.grainAt(cutAwayOnly)];
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.1 } });
+    session.run({ type: "nextMode" });
+    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 180, at: onCap });
+    viewer.render(session.view, 800, 600);
+
+    const picked = viewer.grainAt(onCap);
+
+    // Where the ray through onCap meets the plane z = 14 + 0.1 × radius µm, and the voxel of the
+    // 24 × 20 × 16 grain-ID volume (origin (5, -3, 2) µm, 1 × 1.25 × 1.5 µm) there.
+    const heightUm = 14 + 0.1 * (Math.hypot(24, 25, 24) / 2);
+    const camera = frames.at(-1)?.camera;
+    if (camera === undefined) {
+      throw new Error("nothing drawn");
+    }
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(new Vector2(2 * onCap.xRel - 1, 1 - 2 * onCap.yRel), camera);
+    const onPlane = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 0, 1), -heightUm), new Vector3());
+    const [i, j, k] = [((onPlane?.x ?? NaN) - 5) / 1, ((onPlane?.y ?? NaN) + 3) / 1.25, ((onPlane?.z ?? NaN) - 2) / 1.5].map(Math.floor);
+    const expected = bundle.idVolume[((k ?? 0) * 20 + (j ?? 0)) * 24 + (i ?? 0)];
+    expect(picked).not.toBe(wholeOnCap);
+    expect(picked).toBe(expected);
+    expect(frames.at(-1)?.scene.getObjectByName("cursor")?.position.z).toBeCloseTo(heightUm, 3);
+    expect(wholeCutAwayOnly).not.toBeNull();
+    expect(viewer.grainAt(cutAwayOnly)).toBeNull();
   });
 
   it("finds no Grain before a Bundle is shown", () => {

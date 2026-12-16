@@ -6,7 +6,8 @@
  * Pull-out moves the Selected Grain by the eased offset and fades the rest. It outlines the
  * Selected Grain's neighbours, and ray-casts from a point on the view to find the Grain drawn
  * there, for picking. A Slice plane cuts the Grains away on the side its normal points to, and
- * the Cap, a section of the grain-ID volume coloured per Grain, closes them on the plane.
+ * the Cap, the grain-ID volume on the plane coloured per Grain, closes them there; the Cap is
+ * hidden while the Grains are Exploded or pulled out, as they are no longer where it shows them.
  */
 import {
   AmbientLight,
@@ -39,8 +40,9 @@ import {
   type Object3D,
 } from "three";
 import type { Bundle, ColourMode, Grain } from "./bundle";
-import { capImage } from "./cap";
-import type { SlicePlane, ViewPoint, ViewState } from "./session";
+import { capImage, grainIdAt } from "./cap";
+import type { SlicePlane } from "./commands";
+import type { ViewPoint, ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
 export interface FrameRenderer {
@@ -93,6 +95,11 @@ const WHITE = new Color(1, 1, 1);
  */
 const OUTLINE_CREASE_DEG = 40;
 const OUTLINE_COLOUR = 0xffffff;
+/**
+ * The Cap is the unmoved grain-ID volume, so it is hidden while the Grains are moved off it: while
+ * the eased Explode amount, or the eased Pull-out in bounding radii, is above this.
+ */
+const CAP_HIDDEN_ABOVE_REL = 0.005;
 
 export function createViewer(renderer: FrameRenderer): Viewer {
   const scene = new Scene();
@@ -155,17 +162,32 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   let sizePx = { widthPx: 0, heightPx: 0 };
 
   /**
-   * Aim the raycaster through point; return where its ray first meets a Grain, and which batch
-   * instance it meets.
+   * Aim the raycaster through point; return where its ray first meets a Grain as drawn, and
+   * which Grain it meets: on the Slice plane's kept side, or on the Cap.
    */
-  function hitAt(point: ViewPoint): { pointUm: Vector3; batchId: number } | null {
+  function hitAt(point: ViewPoint): { pointUm: Vector3; grainId: number } | null {
     // From fractions of the view (y down) to normalised device coordinates (y up).
     raycaster.setFromCamera(new Vector2(2 * point.xRel - 1, 1 - 2 * point.yRel), camera);
     if (grains === null) {
       return null;
     }
-    const [hit] = raycaster.intersectObject(grains);
-    return hit?.batchId === undefined ? null : { pointUm: hit.point, batchId: hit.batchId };
+    // Ray-casting ignores clipping: skip the Grains drawn on the side the plane cuts away.
+    const sliced = (grainMaterial.clippingPlanes?.length ?? 0) > 0;
+    const hit = raycaster
+      .intersectObject(grains)
+      .find(({ point: hitUm }) => !sliced || clippingPlane.distanceToPoint(hitUm) >= 0);
+    // The Cap is the grain-ID volume on the plane, so the Grain there is looked up in it.
+    const onCapUm = cap.visible ? raycaster.ray.intersectPlane(clippingPlane, new Vector3()) : null;
+    const capFirst =
+      onCapUm !== null && (hit === undefined || raycaster.ray.origin.distanceTo(onCapUm) < hit.distance);
+    if (capFirst && bundleShown !== null) {
+      const grainId = grainIdAt(bundleShown, [onCapUm.x, onCapUm.y, onCapUm.z]);
+      if (grainId !== 0) {
+        return { pointUm: onCapUm, grainId };
+      }
+    }
+    const grainId = hit?.batchId === undefined ? undefined : instanceGrains[hit.batchId]?.id;
+    return hit === undefined || grainId === undefined ? null : { pointUm: hit.point, grainId };
   }
 
   /**
@@ -221,7 +243,8 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     const normal = new Vector3(...plane.normal).normalize();
     clippingPlane.set(normal.clone().negate(), normal.dot(centreUm) + plane.offsetRel * radiusUm);
     grainMaterial.clippingPlanes = [clippingPlane];
-    cap.visible = true;
+    const pullOutRel = Math.hypot(...view.easedPullOutOffsetUm) / radiusUm;
+    cap.visible = view.easedExplodeAmount <= CAP_HIDDEN_ABOVE_REL && pullOutRel <= CAP_HIDDEN_ABOVE_REL;
     if (
       shownCap !== null &&
       shownCap.colourMode === view.colourMode &&
@@ -399,8 +422,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     radiusUm: () => radiusUm,
 
     grainAt(point) {
-      const hit = hitAt(point);
-      return hit === null ? null : (instanceGrains[hit.batchId]?.id ?? null);
+      return hitAt(point)?.grainId ?? null;
     },
 
     snapshot(view, widthPx, heightPx, scale) {

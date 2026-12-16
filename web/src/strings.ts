@@ -99,8 +99,8 @@ export const strings = {
         "for a moment. These Gestures work in every Mode:",
       gestures: [
         ["V-sign", "Next Mode: Navigate, Pick, Slice, then Navigate again (V key)"],
-        ["Fist, held", "Freeze the view; open the hand to go on"],
-        ["Fist, made twice quickly", "Reset the camera"],
+        ["Fist, held", "Freeze the view; open the hand to go on (F key)"],
+        ["Fist, made twice quickly", "Reset the camera (I key)"],
         ["Thumbs up", "Save a snapshot of the view (S key)"],
       ],
     },
@@ -119,16 +119,16 @@ export const strings = {
       gestures: [
         ["Point", "Highlight the Grain under your fingertip (or the mouse)"],
         ["Pinch", "Select the Highlighted Grain and show its info card (or click)"],
-        ["Pinch and drag", "Pull the Selected Grain out"],
-        ["Two open palms, apart or together", "Explode the Grains, or put them back"],
+        ["Pinch and drag", "Pull the Selected Grain out (P key)"],
+        ["Two open palms, apart or together", "Explode the Grains, or put them back (E key)"],
       ],
     },
     {
       title: "Slice Mode",
       intro: "Move a Slice plane through the Microstructure and see its Grains on the Cap.",
       gestures: [
-        ["One open palm, raised or lowered", "Move the Slice plane"],
-        ["One open palm, tilted", "Turn the Slice plane to the next sample axis"],
+        ["One open palm, raised or lowered", "Move the Slice plane (↑ and ↓ keys)"],
+        ["One open palm, tilted", "Turn the Slice plane to the next sample axis (T key)"],
       ],
     },
   ],

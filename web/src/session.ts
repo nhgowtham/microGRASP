@@ -8,16 +8,27 @@
  * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
  * finger or the mouse and selects it with a pinch or a click, pulls the Selected Grain out with a
  * pinch-and-drag and Explodes the Grains with two open hands, and in Slice Mode moves and tilts
- * the Slice plane with an open palm. It eases Explode and Pull-out, as it damps the camera, for
- * the viewer to draw.
+ * the Slice plane with an open palm. Keys trigger the same Commands as the Gestures (see
+ * commands.ts). It eases Explode and Pull-out, as it damps the camera, for the viewer to draw.
  */
 import type { ColourMode } from "./bundle";
+import {
+  GESTURE_COMMANDS,
+  KEY_COMMANDS,
+  type Command,
+  type CommandContext,
+  type DiscreteGesture,
+  type Mode,
+  type SlicePlane,
+} from "./commands";
 import { presenterHands, type HandFrame, type Hands, type TrackedHand } from "./hands";
 import { createExploder } from "./explode";
 import { imagePoint } from "./hand-motion";
 import { createNavigator, type NavigatingHand } from "./navigate";
 import { createPoseTracker, type Pose, type PoseUpdate } from "./poses";
 import { createSlicer } from "./slice";
+
+export type { Command, Mode, SlicePlane } from "./commands";
 
 /** A point on the view, as fractions of its width from the left and its height from the top. */
 export interface ViewPoint {
@@ -39,41 +50,6 @@ export type MouseInput =
 export interface KeyInput {
   key: string;
 }
-
-/** A Slice plane: points p with dot(normal, p - centre) = offsetRel × bounding-sphere radius. */
-export interface SlicePlane {
-  /** Unit normal in the sample frame (x, y, z). */
-  normal: [number, number, number];
-  offsetRel: number;
-}
-
-export type Command =
-  | { type: "orbit"; deltaAzimuthRad: number; deltaPolarRad: number }
-  /** Multiply the camera distance by factor (> 1 moves away). */
-  | { type: "zoom"; factor: number }
-  /** Ease the camera back to the isometric view, the short way round. */
-  | { type: "resetCamera" }
-  | { type: "nextColourMode" }
-  /** Move to the next or previous Microstructure in the Gallery. */
-  | { type: "nextMicrostructure" }
-  | { type: "previousMicrostructure" }
-  | { type: "highlightGrain"; grainId: number | null }
-  | { type: "selectGrain"; grainId: number | null }
-  /** 0 is assembled; larger amounts move Grains further out. */
-  | { type: "explode"; amount: number }
-  /** Offset of the Selected Grain from its place, in µm in the sample frame (x, y, z). */
-  | { type: "pullOut"; offsetUm: [number, number, number] }
-  | { type: "setSlicePlane"; plane: SlicePlane | null }
-  /** Hold the view as it is while a fist is held, and let it go again. */
-  | { type: "freeze" }
-  | { type: "unfreeze" }
-  /** Save a picture of the view as it is; changes no view state. */
-  | { type: "snapshot" }
-  /** Move to the next Mode: Navigate, Pick, Slice, then Navigate again; keeps the view. */
-  | { type: "nextMode" };
-
-/** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
-export type Mode = "navigate" | "pick" | "slice";
 
 /**
  * An orbit camera around the Microstructure's centre, with the sample z axis up: the azimuth is
@@ -123,9 +99,15 @@ export interface Session {
   /** Apply one Command, whatever input it came from. */
   run(command: Command): void;
   /**
+   * Start on a Microstructure just shown, however it was opened: reset everything but the
+   * camera, as a step through the Gallery does.
+   */
+  showNewMicrostructure(): void;
+  /**
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
-   * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
+   * time, and reset the camera too when the same hand makes its second fist within
+   * DOUBLE_FIST_WINDOW_MS;
    * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
    * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
@@ -136,8 +118,9 @@ export interface Session {
    * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
    * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
    * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
-   * Pose made in that time acts only once released and made again. A pinch in Pick that goes straight
-   * into a V-sign has its Pull-out put back to where it was when the pinch began. In Pick, a
+   * Pose made in that time acts only once released and made again; while frozen, likewise. A
+   * pinch in Pick whose hand goes straight into a V-sign has its Pull-out put back to where it
+   * was when the pinch began. In Pick, a
    * pinch held with a Selected Grain drags it: once the pinch has moved past a small slop, the
    * Pull-out follows it on the view. Two open palms Explode the Grains as they spread apart and
    * reassemble them as they come together (see explode.ts).
@@ -192,16 +175,6 @@ function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
 }
 
-/** Keys that trigger a Command; the arrow keys trigger the same Commands as swipes. */
-const KEY_COMMANDS: Partial<Record<string, Command>> = {
-  c: { type: "nextColourMode" },
-  ArrowRight: { type: "nextMicrostructure" },
-  ArrowLeft: { type: "previousMicrostructure" },
-  s: { type: "snapshot" },
-  // Lets the mouse reach Pick Mode without a webcam.
-  v: { type: "nextMode" },
-};
-
 /**
  * The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. The
  * Mode, camera, colour mode, cursor, tracked hands, their Poses and the frozen flag carry over.
@@ -248,8 +221,9 @@ export function createSession(
   let dragLengthPx = 0;
   /** Whether a pointing finger, not the mouse, put the cursor where it is. */
   let cursorFromHand = false;
-  /** When the last fist that did not complete a double fist was made. */
-  let lastFistMs = -Infinity;
+  /** When each Presenter hand last made a fist that did not complete a double fist, by tracking id. */
+  const lastFistMsById = new Map<number, number>();
+  let fistWasHeld = false;
   let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
   let pinchWasHeld = false;
@@ -260,6 +234,8 @@ export function createSession(
   const deadIds = new Set<number>();
   /** The Pull-out when the pinch now held in Pick began, while there is one. */
   let pinchFromUm: [number, number, number] | null = null;
+  /** The tracking id of the hand whose pinch set pinchFromUm, or null if it was not in view. */
+  let pinchingId: number | null = null;
   /** The hand dragging the Selected Grain, where its pinch began, and whether it has moved off. */
   let drag: { id: number; from: [number, number]; moving: boolean } | null = null;
 
@@ -341,11 +317,22 @@ export function createSession(
     return [command];
   }
 
-  /** Make the Highlighted Grain, or none, the Selected Grain. */
+  /** The view state as a Command made now may take it. */
+  function commandContext(): CommandContext {
+    return { ...view, radiusUm: radiusUm() };
+  }
+
+  /** The Command of a discrete Gesture in the current Mode, as GESTURE_COMMANDS maps it; none if it has none. */
+  function gestureCommands(gesture: DiscreteGesture): Command[] {
+    const command = GESTURE_COMMANDS[gesture][view.mode]?.(commandContext());
+    return command === undefined ? [] : [command];
+  }
+
+  /** Make the Highlighted Grain, or none, the Selected Grain: a pinch, or a click, in Pick. */
   function selectHighlighted(): Command[] {
-    const command: Command = { type: "selectGrain", grainId: view.highlightedGrainId };
-    apply(command);
-    return [command];
+    const commands = gestureCommands("pinch");
+    commands.forEach(apply);
+    return commands;
   }
 
   /** Where a pinch is: between the thumb and index fingertips, in image heights (x by the aspect). */
@@ -452,7 +439,7 @@ export function createSession(
     view,
     handleMouse: mouseCommands,
     handleKey(input) {
-      const command = KEY_COMMANDS[input.key];
+      const command = KEY_COMMANDS[input.key]?.(commandContext());
       if (command === undefined) {
         return [];
       }
@@ -460,14 +447,22 @@ export function createSession(
       return [command];
     },
     run: apply,
+    showNewMicrostructure() {
+      Object.assign(view, grainViewOfNewMicrostructure());
+    },
     handleHands(frame) {
       view.hands = presenterHands(frame);
       const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);
       view.poses = update.presenterPoses;
       const inCooldown = frame.timeMs < cooldownUntilMs;
+      /** The hands that made a fist in this frame, by tracking id. */
+      const fistMadeBy: number[] = [];
       update.presenterHands.forEach(({ id }, i) => {
         const pose = update.presenterPoses[i] ?? null;
         if (pose !== (heldById.get(id) ?? null)) {
+          if (pose === "fist") {
+            fistMadeBy.push(id);
+          }
           if (pose !== null && pose !== "fist" && inCooldown) {
             deadIds.add(id);
           } else {
@@ -478,37 +473,50 @@ export function createSession(
       });
       const commands: Command[] = [];
       const fistHeld = update.heldPoses.includes("fist");
-      if (fistHeld && !view.frozen) {
-        commands.push({ type: "freeze" });
-        const double = frame.timeMs - lastFistMs <= DOUBLE_FIST_WINDOW_MS;
-        if (double) {
-          commands.push({ type: "resetCamera" });
-        }
-        lastFistMs = double ? -Infinity : frame.timeMs;
-      } else if (!fistHeld && view.frozen) {
-        commands.push({ type: "unfreeze" });
+      // On the edges of a held fist only, so a freeze from the F key outlasts fist-less frames.
+      if (fistHeld && !fistWasHeld && !view.frozen) {
+        commands.push(...gestureCommands("fist"));
+      } else if (!fistHeld && fistWasHeld && view.frozen) {
+        commands.push(...gestureCommands("fistReleased"));
       }
-      // A Pose first held during the cooldown is swallowed: holding it on does nothing more.
+      fistWasHeld = fistHeld;
+      // A double fist is one hand making a fist twice, not a fist from each of two hands.
+      for (const id of fistMadeBy) {
+        const double = frame.timeMs - (lastFistMsById.get(id) ?? -Infinity) <= DOUBLE_FIST_WINDOW_MS;
+        if (double) {
+          commands.push(...gestureCommands("doubleFist"));
+          lastFistMsById.delete(id);
+        } else {
+          lastFistMsById.set(id, frame.timeMs);
+        }
+      }
+      // While frozen only the fist acts, and during the cooldown only the fist; a Pose first held
+      // then is swallowed: holding it on does nothing more.
+      const gated = inCooldown || fistHeld || view.frozen;
       const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
-      if (thumbsUpHeld && !thumbsUpWasHeld && !inCooldown) {
-        commands.push({ type: "snapshot" });
+      if (thumbsUpHeld && !thumbsUpWasHeld && !gated) {
+        commands.push(...gestureCommands("thumbsUp"));
       }
       thumbsUpWasHeld = thumbsUpHeld;
       const pinchHeld = update.heldPoses.includes("pinch");
-      const pinchStarts = pinchHeld && !pinchWasHeld && !inCooldown;
+      const pinchStarts = pinchHeld && !pinchWasHeld && !gated;
       if (!pinchHeld && pinchFromUm !== null) {
         // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
-        if (update.presenterHands.some(({ shown }) => shown === "vSign")) {
+        if (update.presenterHands.some(({ id, shown }) => id === pinchingId && shown === "vSign")) {
           commands.push({ type: "pullOut", offsetUm: pinchFromUm });
         }
         pinchFromUm = null;
+        pinchingId = null;
         drag = null;
       }
       pinchWasHeld = pinchHeld;
       const vSignHeld = update.heldPoses.includes("vSign");
-      if (vSignHeld && !vSignWasHeld && !inCooldown) {
-        commands.push({ type: "nextMode" });
-        cooldownUntilMs = frame.timeMs + MODE_COOLDOWN_MS;
+      if (vSignHeld && !vSignWasHeld && !gated) {
+        const switches = gestureCommands("vSign");
+        commands.push(...switches);
+        if (switches.some(({ type }) => type === "nextMode")) {
+          cooldownUntilMs = frame.timeMs + MODE_COOLDOWN_MS;
+        }
       }
       vSignWasHeld = vSignHeld;
       commands.forEach(apply);
@@ -525,6 +533,7 @@ export function createSession(
         const pinching = update.presenterHands.find(
           ({ shown }, i) => shown === "pinch" && update.presenterPoses[i] === "pinch",
         );
+        pinchingId = update.presenterHands.find((_, i) => update.presenterPoses[i] === "pinch")?.id ?? null;
         drag =
           pinching === undefined
             ? null

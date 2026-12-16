@@ -5,7 +5,6 @@ layout. Expected quaternions and IPF colours are the damask and orix reference v
 pinned in test_convert_dream3d.py for Bunge Euler (0.5, 1.0, 1.5) rad.
 """
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +12,7 @@ import h5py  # pyright: ignore[reportMissingTypeStubs]
 import numpy as np
 import numpy.typing as npt
 import pytest
-import zstandard
+from bundle_reading import grain, open_bundle
 from micrograsp.convert import convert
 
 EXAMPLES = Path(__file__).parents[1] / "examples" / "hdf5"
@@ -24,28 +23,10 @@ EXAMPLE_MAPPING = EXAMPLES / "synthetic_lab_10x8x6.mapping.toml"
 DAMASK_QUAT = [0.47415988, 0.42073549, -0.22984885, 0.73846026]
 
 
-def open_bundle(bundle_dir: Path) -> tuple[dict[str, Any], npt.NDArray[np.uint16]]:
-    """Read a Bundle's grain table document and its ID volume, as the viewer would."""
-    table: dict[str, Any] = json.loads((bundle_dir / "grains.json").read_text())
-    id_volume_meta = table["metadata"]["id_volume"]
-    raw = zstandard.ZstdDecompressor().decompress(
-        (bundle_dir / id_volume_meta["file"]).read_bytes()
-    )
-    shape_zyx: list[int] = id_volume_meta["shape_zyx"]
-    ids = np.frombuffer(raw, dtype=np.dtype("<u2")).reshape(shape_zyx)
-    return table, ids
-
-
-def grain(table: dict[str, Any], grain_id: int) -> dict[str, Any]:
-    """Return the grain-table entry with this ID."""
-    (entry,) = [g for g in table["grains"] if g["id"] == grain_id]
-    return entry
-
-
 @pytest.fixture(scope="module")
 def example_bundle(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], Any]:
     bundle_dir = tmp_path_factory.mktemp("bundle")
-    convert(EXAMPLE, bundle_dir, mapping=EXAMPLE_MAPPING)
+    convert(EXAMPLE, bundle_dir, mapping_path=EXAMPLE_MAPPING)
     return open_bundle(bundle_dir)
 
 
@@ -134,23 +115,23 @@ def write_lab_file(
 def test_each_orientation_convention_converts_to_the_adr_0002_quaternion(
     tmp_path: Path, convention: str, orientation: list[float]
 ) -> None:
-    source, mapping = write_lab_file(
+    source, mapping_path = write_lab_file(
         tmp_path, np.array([orientation]), orientation_convention=f'"{convention}"'
     )
 
-    convert(source, tmp_path / "bundle", mapping=mapping)
+    convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
     table, _ = open_bundle(tmp_path / "bundle")
     assert grain(table, 1)["quaternion"] == pytest.approx(DAMASK_QUAT, abs=1e-6)
 
 
 def test_a_mapping_naming_a_missing_dataset_is_refused_with_its_name(tmp_path: Path) -> None:
-    source, mapping = write_lab_file(
+    source, mapping_path = write_lab_file(
         tmp_path, np.array([DAMASK_QUAT]), orientations='"/grains/quaternions"'
     )
 
     with pytest.raises(ValueError, match="orientations") as error:
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
     message = str(error.value)
     assert "/grains/quaternions" in message
@@ -159,55 +140,57 @@ def test_a_mapping_naming_a_missing_dataset_is_refused_with_its_name(tmp_path: P
 
 
 def test_a_mapping_missing_a_required_key_is_refused(tmp_path: Path) -> None:
-    source, mapping = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
-    mapping.write_text(mapping.read_text().replace('phases = "phase"\n', ""))
+    source, mapping_path = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
+    mapping_path.write_text(mapping_path.read_text().replace('phases = "phase"\n', ""))
 
     with pytest.raises(ValueError, match="lab.mapping.toml.*phases"):
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
 
 def test_an_unknown_orientation_convention_is_refused_listing_the_known_ones(
     tmp_path: Path,
 ) -> None:
-    source, mapping = write_lab_file(
+    source, mapping_path = write_lab_file(
         tmp_path, np.array([DAMASK_QUAT]), orientation_convention='"rodrigues"'
     )
 
     with pytest.raises(ValueError, match="'rodrigues'.*bunge_euler_rad"):
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
 
 def test_orientations_of_the_wrong_shape_for_the_convention_are_refused(tmp_path: Path) -> None:
-    source, mapping = write_lab_file(
+    source, mapping_path = write_lab_file(
         tmp_path, np.array([[0.5, 1.0, 1.5]]), orientation_convention='"quaternion_p-1"'
     )
 
     with pytest.raises(ValueError, match=r"orientations.*\(1, 3\).*\(N, 4\)"):
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
 
 def test_a_phase_without_a_known_laue_group_is_refused(tmp_path: Path) -> None:
-    source, mapping = write_lab_file(tmp_path, np.array([DAMASK_QUAT]), laue_groups='{ 1 = "fcc" }')
+    source, mapping_path = write_lab_file(
+        tmp_path, np.array([DAMASK_QUAT]), laue_groups='{ 1 = "fcc" }'
+    )
 
     with pytest.raises(ValueError, match="phase 1.*'fcc'"):
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
 
 def test_grain_ids_without_a_row_of_orientations_are_refused(tmp_path: Path) -> None:
-    source, mapping = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
+    source, mapping_path = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
     with h5py.File(source, "a") as f:
         ids: Any = f["ids"]
         ids[0, 0, 0] = 2
 
     with pytest.raises(ValueError, match="grain ID 2"):
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)
 
 
 def test_negative_grain_ids_are_refused(tmp_path: Path) -> None:
-    source, mapping = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
+    source, mapping_path = write_lab_file(tmp_path, np.array([DAMASK_QUAT]))
     with h5py.File(source, "a") as f:
         ids: Any = f["ids"]
         ids[0, 0, 0] = -1
 
     with pytest.raises(ValueError, match="negative grain ID -1"):
-        convert(source, tmp_path / "bundle", mapping=mapping)
+        convert(source, tmp_path / "bundle", mapping_path=mapping_path)

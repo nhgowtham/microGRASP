@@ -57,6 +57,19 @@ def test_web_app_ships_the_current_key_geometry(tmp_path: Path) -> None:
     )
 
 
+def test_key_geometry_is_written_the_same_on_every_platform() -> None:
+    # Last-digit float noise (and -0.0 against 0.0) differs between platforms' maths libraries,
+    # so every number is rounded before it is written and no negative zero is left.
+    for name in LAUE_GROUP_NAMES:
+        geometry = ipf_key_geometry(name, width_px=200)
+        numbers = [geometry["x_min"], geometry["y_max"], geometry["unit_per_px"]]
+        numbers += [value for row in geometry["operations"] for value in row]
+        numbers += [value for row in geometry["sector_normals"] for value in row]
+
+        assert all(value == round(value, 9) for value in numbers), name
+        assert not any(value == 0 and np.signbit(value) for value in numbers), name
+
+
 def test_key_geometry_places_a_direction_where_the_key_image_has_its_colour() -> None:
     # The web app marks a Grain on the key from this geometry alone, so a direction inside the
     # sector must land on the pixel the key image colours for that direction.

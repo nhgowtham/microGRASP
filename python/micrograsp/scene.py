@@ -81,7 +81,8 @@ def _grain_mesh(
     """Cut one Grain's closed surface out of the shared mesh, wound outward, sorted by neighbour."""
     labels = surfaces.labels
     first_side = labels[:, 0] == grain_id
-    second_side = labels[:, 1] == grain_id
+    # A shared triangle belongs to the Grains on both its sides, wound out of the first.
+    second_side = (labels[:, 1] == grain_id) & surfaces.shared
     triangles = np.concatenate(
         [surfaces.triangles[first_side], surfaces.triangles[second_side][:, ::-1]]
     )

@@ -37,10 +37,8 @@ BUNDLE_FILES = {
     "ids.bin": "application/octet-stream",
     "scene.glb": "model/gltf-binary",
 }
-# The web app on GitHub Pages, and on localhost or 127.0.0.1 at any port (vite dev and preview).
-ALLOWED_ORIGINS = re.compile(
-    r"^(https://nhgowtham\.github\.io|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
-)
+# The web app on localhost or 127.0.0.1 at any port (vite dev and preview, the desktop app).
+ALLOWED_ORIGINS = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
 _BUNDLE_PATH = re.compile(r"^/bundles/([0-9a-f]{64})/([a-z.]+)$")
 _CHUNK_BYTES = 1 << 20
 

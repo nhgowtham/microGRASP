@@ -14,7 +14,7 @@ from micrograsp.server import make_server
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "dream3d" / "synthetic_cubic_24x20x16.dream3d"
 # The web app as hosted on GitHub Pages.
-PAGE_ORIGIN = "https://nhgowtham.github.io"
+PAGE_ORIGIN = "http://localhost:5173"
 
 
 @contextmanager
@@ -70,7 +70,7 @@ def test_a_different_micrograsp_version_misses_the_cache(tmp_path: Path) -> None
 def preflight(helper_url: str, origin: str) -> Any:
     """Ask the helper, as a browser does, whether a page on origin may post a file; the headers."""
     request = urllib.request.Request(
-        f"{helper_url}/convert?name=sample.dream3d",
+        f"{helper_url}/convert?name=scan.dream3d",
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",
@@ -87,7 +87,7 @@ def preflight(helper_url: str, origin: str) -> Any:
 
 
 @pytest.mark.parametrize(
-    "origin", [PAGE_ORIGIN, "http://localhost:5173", "http://127.0.0.1:4173", "http://localhost"]
+    "origin", [PAGE_ORIGIN, "http://127.0.0.1:4173", "http://localhost", "http://127.0.0.1"]
 )
 def test_the_web_app_on_its_own_origins_may_post_files(tmp_path: Path, origin: str) -> None:
     with running_helper(tmp_path / "cache", "0.1.0") as helper_url:
@@ -102,6 +102,8 @@ def test_the_web_app_on_its_own_origins_may_post_files(tmp_path: Path, origin: s
 # Pages the user may visit while the helper runs, including look-alikes of the allowed origins.
 FOREIGN_ORIGINS = [
     "https://example.org",
+    # The web app is no longer published on GitHub Pages.
+    "https://nhgowtham.github.io",
     "https://nhgowtham.github.io.example.org",
     "https://other.github.io",
     "http://localhost.example.org",

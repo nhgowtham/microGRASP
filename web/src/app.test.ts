@@ -299,6 +299,39 @@ describe("the Grain info card", () => {
   });
 });
 
+describe("opening another Bundle", () => {
+  it("starts it with nothing selected, as a Gallery step does", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    mountApp(root, pageDependencies({ search: "?bundle=talk/cubic.bundle", fetchFile: fixtureFetch }));
+    const status = () => root.querySelector("[role=status]")?.textContent;
+    await expect.poll(status).toMatch(/dream3d/);
+    const canvas = root.querySelector("canvas");
+    if (canvas === null) {
+      throw new Error("no canvas");
+    }
+    Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+    canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 600 });
+    canvas.setPointerCapture = () => undefined;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "v" }));
+    canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 400, clientY: 300 }));
+    canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 400, clientY: 300 }));
+    canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 400, clientY: 300 }));
+    const title = (): string => root.querySelector(".grain-card h2")?.textContent ?? "";
+    await expect.poll(title).toMatch(/^Grain \d+$/);
+
+    dropFiles(
+      root,
+      ["grains.json", "ids.bin", "scene.glb"].map((name) => new File([readFileSync(FIXTURE_DIR + name)], name)),
+    );
+
+    await expect.poll(() => root.querySelector(".grain-card")?.innerHTML).toBe("");
+    expect(status()).toMatch(/dream3d$/);
+    root.remove();
+  });
+});
+
 /** Drop files onto element the way a browser does, as file entries of the drop's items. */
 function dropFiles(element: HTMLElement, files: File[]): void {
   const drop = new Event("drop", { bubbles: true, cancelable: true });

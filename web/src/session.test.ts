@@ -226,3 +226,76 @@ describe("the snapshot key", () => {
     expect(session.view).toEqual(before);
   });
 });
+
+describe("keys for the Commands of every Gesture", () => {
+  const press = (session: Session, key: string) => session.handleKey({ key });
+
+  it("F freezes the view and F again unfreezes it, whatever the hands do meanwhile", () => {
+    const session = createSession();
+
+    expect(press(session, "f")).toEqual([{ type: "freeze" }]);
+    // A hand frame with no fist in it does not let go of a freeze the key made.
+    session.handleHands({ timeMs: 0, imageAspect: 16 / 9, hands: [] });
+    session.handleHands({ timeMs: 40, imageAspect: 16 / 9, hands: [] });
+    expect(session.view.frozen).toBe(true);
+    expect(press(session, "f")).toEqual([{ type: "unfreeze" }]);
+    expect(session.view.frozen).toBe(false);
+  });
+
+  it("I resets the camera to isometric, as a double fist does", () => {
+    const session = createSession();
+    session.handleMouse({ kind: "wheel", deltaYPx: 300 });
+
+    expect(press(session, "i")).toEqual([{ type: "resetCamera" }]);
+    settle(session);
+    expect(session.view.camera.distanceRel).toBeCloseTo(3, 3);
+  });
+
+  it("E Explodes the Grains, and E again puts them back", () => {
+    const session = createSession();
+
+    expect(press(session, "e")).toEqual([{ type: "explode", amount: 1 }]);
+    expect(press(session, "e")).toEqual([{ type: "explode", amount: 0 }]);
+  });
+
+  it("P pulls the Selected Grain out by one bounding radius, up, and P again puts it back", () => {
+    const session = createSession({ grainAt: () => null, radiusUm: () => 40 });
+    expect(press(session, "p")).toEqual([]); // nothing selected
+
+    session.run({ type: "selectGrain", grainId: 7 });
+
+    expect(press(session, "p")).toEqual([{ type: "pullOut", offsetUm: [0, 0, 40] }]);
+    expect(press(session, "p")).toEqual([{ type: "pullOut", offsetUm: [0, 0, 0] }]);
+  });
+
+  it("↑ and ↓ move the Slice plane along its normal, from a horizontal one through the centre", () => {
+    const session = createSession();
+
+    expect(press(session, "ArrowUp")).toEqual([
+      { type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.1 } },
+    ]);
+    press(session, "ArrowDown");
+    press(session, "ArrowDown");
+    expect(session.view.slicePlane).toEqual({ normal: [0, 0, 1], offsetRel: -0.1 });
+    for (let k = 0; k < 20; k += 1) {
+      press(session, "ArrowDown");
+    }
+    expect(session.view.slicePlane?.offsetRel).toBeCloseTo(-1, 9);
+  });
+
+  it("T turns the Slice plane to the next sample axis, Z, X, Y and Z again, as a tilt does", () => {
+    const session = createSession();
+
+    const normals = [0, 1, 2, 3].map(() => {
+      press(session, "t");
+      return session.view.slicePlane?.normal;
+    });
+
+    expect(normals).toEqual([
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+      [1, 0, 0],
+    ]);
+  });
+});

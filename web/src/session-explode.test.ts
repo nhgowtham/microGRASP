@@ -136,6 +136,38 @@ describe("a pinch-and-drag let go straight into a V-sign", () => {
   });
 });
 
+describe("a pinch-and-drag let go as the other hand makes a V-sign", () => {
+  it("keeps the dragged Pull-out: only a V-sign from the pinching hand puts it back", () => {
+    // pick-pinch-drag-other-hand-v-sign.json: as pick-pinch-and-drag.json, let go into an open
+    // palm at 2400 ms, while the other hand comes into view and makes a V-sign from 2400 ms.
+    const steps = replayFixture("pick-pinch-drag-other-hand-v-sign.json");
+    const last = steps.at(-1)?.view;
+
+    const dragged = steps.find((step) => step.timeMs >= 2300)?.view.pullOutOffsetUm ?? [];
+    expect(length(dragged)).toBeGreaterThan(0.3 * RADIUS_UM);
+    expect(last?.mode).toBe("slice");
+    // Only the hand's tremor moves it after the drag; it is not put back.
+    const lastOffset = last?.pullOutOffsetUm ?? [];
+    expect(length(lastOffset.map((value, axis) => value - (dragged[axis] ?? NaN)))).toBeLessThan(0.05 * RADIUS_UM);
+  });
+});
+
+describe("a pinch begun while the other hand holds a fist", () => {
+  it("drags nothing, not even once the fist is let go while the pinch moves on", () => {
+    // frozen-pinch-and-drag.json: a fist from 800 to 1800 ms; the other hand points at Grain 7,
+    // pinches at 1200 ms, drags up from 1600 to 2000 ms, holds, and opens at 2300 ms.
+    const session = sessionInPick();
+    session.run({ type: "selectGrain", grainId: GRAIN_AT_RIGHT });
+
+    const steps = replayFixture("frozen-pinch-and-drag.json", session);
+
+    expect(steps.some(({ view }) => view.frozen)).toBe(true);
+    expect(pullOutsFrom(steps, 0)).toEqual([]);
+    expect(steps.at(-1)?.view.pullOutOffsetUm).toEqual([0, 0, 0]);
+    expect(steps.at(-1)?.view.selectedGrainId).toBe(GRAIN_AT_RIGHT);
+  });
+});
+
 describe("Explode and Pull-out", () => {
   function explodedAndPulledOut(): Session {
     const session = sessionInPick();

@@ -130,9 +130,9 @@ def ipf_key_geometry(laue_group: str, width_px: int) -> dict[str, Any]:
     return {
         "operations": [_rounded(matrix.ravel()) for matrix in operations],
         "sector_normals": [_rounded(normal) for normal in group.fundamental_sector.data],
-        "x_min": x_min,
-        "y_max": y_max,
-        "unit_per_px": unit_per_px,
+        "x_min": _rounded_one(x_min),
+        "y_max": _rounded_one(y_max),
+        "unit_per_px": _rounded_one(unit_per_px),
         "width_px": width_px,
         "height_px": height_px,
     }
@@ -154,8 +154,14 @@ def _key_frame(laue_group: str, width_px: int) -> tuple[float, float, float, int
 
 
 def _rounded(values: npt.NDArray[np.float64]) -> list[float]:
-    """Values rounded to 12 decimals, so -0.0 and 1e-17 noise do not change the file."""
-    return [float(value) + 0.0 for value in np.round(values, 12)]
+    """Values rounded as _rounded_one rounds each."""
+    return [_rounded_one(float(value)) for value in values]
+
+
+def _rounded_one(value: float) -> float:
+    """value rounded to 9 decimals, with -0.0 as 0.0: last-digit noise differs between
+    platforms' maths libraries, and must not change the written file."""
+    return round(value, 9) + 0.0
 
 
 def write_ipf_keys(folder: Path, width_px: int = 200) -> None:

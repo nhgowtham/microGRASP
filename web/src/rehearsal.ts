@@ -5,7 +5,8 @@
  * tests/fixtures/hands/README.md.
  */
 import type { HandFrame, TrackedHand } from "./hands";
-import type { Command, Session, ViewState } from "./session";
+import type { Command } from "./commands";
+import type { Session, ViewState } from "./session";
 // The .ts extension lets Node run make-synthetic-poses.ts, which imports this module, directly.
 import { strings } from "./strings.ts";
 
