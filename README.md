@@ -58,11 +58,11 @@ The hand model (MediaPipe's `hand_landmarker.task`, Apache 2.0) ships with the w
 tracking needs no internet: `pnpm dev` and `pnpm build` fetch it once into `web/models/` and check
 its hash (`pnpm fetch-model`).
 
-## Desktop app (Linux)
+## Desktop app (Linux and Windows)
 
-The desktop app shows the same web app in a window (pywebview with Qt WebEngine, so the webcam and
-WebGL2 work) and runs the local helper itself, so raw files dragged into the window are converted
-and shown. It serves the page on `http://127.0.0.1` at a free port; the helper takes 127.0.0.1:8737,
+The desktop app shows the same web app in a window (pywebview with Qt WebEngine on Linux and
+WebView2 on Windows, so the webcam and WebGL2 work) and runs the local helper itself, so raw files
+dragged into the window are converted and shown. It serves the page on `http://127.0.0.1` at a free port; the helper takes 127.0.0.1:8737,
 so close any running `micrograsp serve` first. From a checkout:
 
 ```sh
@@ -82,3 +82,16 @@ It writes `build/desktop/microGRASP-<version>-linux-<arch>.tar.gz`. Unpack it an
 also runs the command line: `microGRASP/microGRASP convert sample.dream3d`. On X11, Qt needs the
 system's xcb-cursor library (`sudo apt install libxcb-cursor0` on Debian and Ubuntu); Wayland
 sessions need nothing extra.
+
+On Windows, build the installer in PowerShell 7 with [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+installed:
+
+```powershell
+desktop\build-windows.ps1
+```
+
+It writes `build\desktop\microGRASP-<version>-windows-x64-setup.exe`, which installs for the
+current user (no admin) with a Start menu entry; the `Windows` workflow builds the same installer
+in CI. The window needs the Microsoft Edge WebView2 Runtime, which comes with Windows 10 and 11
+(the app says where to get it if it is missing). WebView2 asks before giving the page the webcam. The
+installed app has no console, so for the command line use `uv run micrograsp` from a checkout.

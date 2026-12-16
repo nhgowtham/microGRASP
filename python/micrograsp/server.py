@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
 from http import HTTPStatus
@@ -47,11 +48,21 @@ _CHUNK_BYTES = 1 << 20
 class HelperServer(ThreadingHTTPServer):
     """The helper's HTTP server: holds the Bundle cache folder and the version keying it."""
 
+    # On Windows SO_REUSEADDR lets a second process take a port already in use, so the helper
+    # asks for the port alone there; on Linux it only lets a restart reuse a closing port.
+    allow_reuse_address = sys.platform != "win32"
+
     def __init__(self, cache_dir: Path, micrograsp_version: str, port: int) -> None:
         cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache_dir = cache_dir
         self.micrograsp_version = micrograsp_version
         super().__init__(("127.0.0.1", port), _Handler)
+
+    def server_bind(self) -> None:
+        """Bind the socket; on Windows, so that no other socket can bind the same port."""
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 def make_server(cache_dir: Path, micrograsp_version: str, port: int = DEFAULT_PORT) -> HelperServer:

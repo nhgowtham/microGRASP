@@ -22,7 +22,9 @@ micrograsp = "micrograsp.cli:main"
 
 [project.optional-dependencies]
 desktop = [
-    "pywebview[qt]>=6.2",
+    # Qt WebEngine on Linux; on Windows pywebview uses WebView2, which comes with Windows.
+    "pywebview[qt]>=6.2; sys_platform == 'linux'",
+    "pywebview>=6.2; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
