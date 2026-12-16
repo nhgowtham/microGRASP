@@ -18,8 +18,8 @@ time.
 
 Keep recordings short (a few seconds): they are test fixtures.
 
-The `pose-*.json`, `passing-through-poses.json` and `fist-with-dropout.json` recordings are
-synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
+The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json` and `navigate-*.json`
+recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
 
 ```sh
 node tests/fixtures/hands/make-synthetic-poses.ts
@@ -67,3 +67,9 @@ A UTF-8 JSON object:
 | `pose-open-palm.json` | No hand (0–100 ms), open palm (100–900 ms), no hand (900–1100 ms). | Synthetic, as above. |
 | `passing-through-poses.json` | A relaxed hand (fingers half bent: no Pose) passing through fist, open palm, point, V-sign, pinch and thumbs up, each for 3 frames (about 100 ms) with 400 ms of relaxed hand between. | Synthetic, as above. |
 | `fist-with-dropout.json` | Open palm, then a fist from 400 ms to about 1267 ms, during which the tracker loses the hand for two frames (800–867 ms), then open palm. | Synthetic, as above. |
+| `navigate-orbit.json` | 30 fps, 16:9: an open palm from 100 ms, held still to 600 ms, moved to the presenter's right (image left) by a third of the image height from 600 to 1100 ms, held, moved up by a fifth of the image height from 1400 to 1800 ms, held to 2100 ms. | Synthetic, as above. |
+| `navigate-tremor.json` | 30 fps, 16:9: an open palm from 100 to 2600 ms, held still with four times the usual tremor on top of the usual slow sway. | Synthetic, as above. |
+| `navigate-spin.json` | 30 fps, 16:9: an open palm from 100 ms, turned about the wrist by 60° clockwise as the presenter sees it on the mirrored screen (anticlockwise in the camera image) from 600 to 1100 ms, held, turned back from 1500 to 2000 ms, held to 2300 ms. | Synthetic, as above. |
+| `navigate-zoom.json` | 30 fps, 16:9: two open palms (a left and a right hand) from 100 ms, wrists a third of the image width apart; spread apart by a quarter of the image height in all from 600 to 1100 ms, held, brought back together from 1500 to 2000 ms, held to 2600 ms. | Synthetic, as above. |
+| `navigate-double-fist.json` | 30 fps, 16:9: an open palm from 100 ms, moved to the presenter's right and up from 600 to 1100 ms, held; a fist from 1400 to 1700 ms, open palm, a second fist from 1950 to 2300 ms (the fists start 550 ms apart), open palm to 2900 ms. | Synthetic, as above. |
+| `navigate-two-slow-fists.json` | As `navigate-double-fist.json`, with 600 ms of open palm between the fists, so they start 900 ms apart. | Synthetic, as above. |

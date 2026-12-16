@@ -23,6 +23,12 @@ export interface PoseUpdate {
    * Pose has not yet ended.
    */
   heldPoses: Pose[];
+  /**
+   * Each Presenter hand with its landmarks smoothed, in the order given; an id that stays the
+   * same for as long as the hand is followed from frame to frame; and the Pose this frame shows,
+   * held or not (null for none).
+   */
+  presenterHands: { id: number; smoothed: TrackedHand; shown: Pose | null }[];
 }
 
 export interface PoseTracker {
@@ -162,6 +168,7 @@ function filtered(state: OneEuro, raw: number, dtS: number): number {
 
 /** One hand followed across frames, with its smoothed landmarks and its Pose dwell state. */
 interface Track {
+  id: number;
   wrist: [number, number];
   filters: OneEuro[][];
   lastMs: number;
@@ -178,8 +185,9 @@ function wristOf(hand: TrackedHand, imageAspect: number): [number, number] {
   return [wrist.x * imageAspect, wrist.y];
 }
 
-function newTrack(hand: TrackedHand, timeMs: number, imageAspect: number): Track {
+function newTrack(id: number, hand: TrackedHand, timeMs: number, imageAspect: number): Track {
   return {
+    id,
     wrist: wristOf(hand, imageAspect),
     filters: hand.landmarks.map(({ x, y, z }) => [x, y, z].map((value) => ({ value, derivative: 0 }))),
     lastMs: timeMs,
@@ -259,18 +267,21 @@ function match(tracks: Track[], wrists: [number, number][]): number[] {
 
 export function createPoseTracker(): PoseTracker {
   let tracks: Track[] = [];
+  let nextId = 0;
 
   return {
     update(timeMs, imageAspect, presenter) {
       const wrists = presenter.map((hand) => wristOf(hand, imageAspect));
       const trackOf = match(tracks, wrists);
-      const current = presenter.map((hand, i) => {
+      const followed = presenter.map((hand, i) => {
         const known = tracks[trackOf[i] ?? -1];
-        const track = known ?? newTrack(hand, timeMs, imageAspect);
+        const track = known ?? newTrack(nextId++, hand, timeMs, imageAspect);
         track.wrist = wrists[i] ?? track.wrist;
-        see(track, classify(smooth(track, hand, timeMs), imageAspect), timeMs);
-        return track;
+        const smoothed = smooth(track, hand, timeMs);
+        see(track, classify(smoothed, imageAspect), timeMs);
+        return { track, smoothed };
       });
+      const current = followed.map(({ track }) => track);
       // A hand that left the picture shows no Pose; its held Pose ends after the release dwell.
       const lost = tracks.filter((track) => !current.includes(track));
       lost.forEach((track) => see(track, null, timeMs));
@@ -279,6 +290,7 @@ export function createPoseTracker(): PoseTracker {
       return {
         presenterPoses: current.map((track) => track.held),
         heldPoses: tracks.flatMap((track) => (track.held === null ? [] : [track.held])),
+        presenterHands: followed.map(({ track, smoothed }) => ({ id: track.id, smoothed, shown: track.seen })),
       };
     },
   };

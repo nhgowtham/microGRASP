@@ -195,6 +195,28 @@ describe("the colour-mode key", () => {
   });
 });
 
+describe("resetting the camera", () => {
+  it("brings it back to isometric the short way round, after several turns", () => {
+    const session = createSession();
+    // Drag 2¼ turns to the right (the camera goes left) and zoom out.
+    session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
+    session.handleMouse({ kind: "pointerMove", xPx: 1800, yPx: 100 });
+    session.handleMouse({ kind: "pointerUp" });
+    session.handleMouse({ kind: "wheel", deltaYPx: 300 });
+    settle(session);
+    const turned = session.view.camera.azimuthRad;
+
+    session.run({ type: "resetCamera" });
+    settle(session);
+
+    // Isometric is π/4 plus whole turns; the nearest such angle is 2 turns back from π/4.
+    expect(turned).toBeCloseTo(Math.PI / 4 - 4.5 * Math.PI, 6);
+    expect(session.view.camera.azimuthRad).toBeCloseTo(Math.PI / 4 - 4 * Math.PI, 6);
+    expect(session.view.camera.polarRad).toBeCloseTo(ISOMETRIC_POLAR_RAD, 6);
+    expect(session.view.camera.distanceRel).toBeCloseTo(3, 6);
+  });
+});
+
 describe("the snapshot key", () => {
   it("emits the same snapshot Command as a thumbs-up, and changes nothing in the view", () => {
     const session = createSession();

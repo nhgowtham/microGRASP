@@ -125,56 +125,125 @@ function tremorSource(seed: number): () => number {
   };
 }
 
-function imageLandmarks(shape: Shape): Landmark[] {
+/** Where one hand is: its wrist in normalised image coordinates and its turn in the image. */
+interface Placement {
+  wrist: [number, number];
+  /** Turn of the hand in the image, about the wrist, in radians (positive: clockwise in the camera image). */
+  rollRad: number;
+  /** A left hand: the right hand reflected left to right. */
+  left: boolean;
+}
+
+function imageLandmarks(shape: Shape, placement: Placement): Landmark[] {
   const { points, rotationRad } = localShape(shape);
-  const [cos, sin] = [Math.cos(rotationRad), Math.sin(rotationRad)];
+  const angle = rotationRad + placement.rollRad;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const side = placement.left ? -1 : 1;
   return points.map(([x, y, z]) => {
-    const [rx, ry] = [x * cos - y * sin, x * sin + y * cos];
+    const [rx, ry] = [side * (x * cos - y * sin), x * sin + y * cos];
     return {
-      x: WRIST_AT[0] + (rx * PALM_SIZE_IMAGE_HEIGHTS) / IMAGE_ASPECT,
-      y: WRIST_AT[1] + ry * PALM_SIZE_IMAGE_HEIGHTS,
+      x: placement.wrist[0] + (rx * PALM_SIZE_IMAGE_HEIGHTS) / IMAGE_ASPECT,
+      y: placement.wrist[1] + ry * PALM_SIZE_IMAGE_HEIGHTS,
       z: (z * PALM_SIZE_IMAGE_HEIGHTS) / IMAGE_ASPECT,
     };
   });
 }
 
 /**
- * One hand doing shapes in turn, each for its duration (null: no hand). The first frame of a
- * new shape is half-way between the old and the new, as a real hand passes through.
+ * How a hand moves during a segment, spread evenly over it: its wrist by (dx, dy) image
+ * heights (x to the right of the camera image, y down) and its turn by rollDeg (clockwise in
+ * the camera image).
  */
-function record(segments: [Shape | null, number][], seed: number): string {
+interface Motion {
+  dx?: number;
+  dy?: number;
+  rollDeg?: number;
+}
+
+/** A shape held for durationMs (null: no hand), while the hand makes motion. */
+type Segment = [Shape | null, number, Motion?];
+
+interface HandScript {
+  segments: Segment[];
+  /** Where the wrist starts, in normalised image coordinates. */
+  wristAt?: [number, number];
+  left?: boolean;
+}
+
+/** Where a hand is fraction f of the way through a segment that starts at placement. */
+function moved(placement: Placement, motion: Motion | undefined, f: number): Placement {
+  return {
+    wrist: [
+      placement.wrist[0] + (f * (motion?.dx ?? 0)) / IMAGE_ASPECT,
+      placement.wrist[1] + f * (motion?.dy ?? 0),
+    ],
+    rollRad: placement.rollRad + f * (motion?.rollDeg ?? 0) * DEG,
+    left: placement.left,
+  };
+}
+
+/** Each hand's shape and placement at frame index k, or null where it is out of view. */
+function handAt(script: HandScript, k: number): { shape: Shape; from: Shape; placement: Placement } | null {
+  let placement: Placement = { wrist: script.wristAt ?? WRIST_AT, rollRad: 0, left: script.left ?? false };
+  let first = 0;
+  let previous: Shape | null = null;
+  for (const [shape, durationMs, motion] of script.segments) {
+    const frames = Math.round(durationMs / FRAME_MS);
+    if (k < first + frames) {
+      if (shape === null) {
+        return null;
+      }
+      const j = k - first;
+      return { shape, from: j === 0 && previous !== null ? previous : shape, placement: moved(placement, motion, j / frames) };
+    }
+    placement = moved(placement, motion, 1);
+    first += frames;
+    previous = shape;
+  }
+  return null;
+}
+
+/**
+ * Hands doing shapes in turn, each for its duration (null: no hand), all starting at 0 ms. The
+ * first frame of a new shape is half-way between the old and the new, as a real hand passes
+ * through.
+ */
+function record(scripts: HandScript[], seed: number, tremorImageWidths = TREMOR): string {
   const tremor = tremorSource(seed);
   const recorder = createRecorder();
-  let startMs = 0;
-  let previous: Shape | null = null;
-  for (const [shape, durationMs] of segments) {
-    const frames = Math.round(durationMs / FRAME_MS);
-    for (let k = 0; k < frames; k++) {
-      const timeMs = Math.round((startMs + k * FRAME_MS) * 100) / 100;
-      const hands: TrackedHand[] = [];
-      if (shape !== null) {
-        const target = imageLandmarks(shape);
-        const from = k === 0 && previous !== null ? imageLandmarks(previous) : target;
-        const drift = 0.01 * Math.sin(timeMs / 400);
-        hands.push({
-          landmarks: target.map((to, i) => {
-            const was = from[i] ?? to;
-            return {
-              x: (was.x + to.x) / 2 + drift + TREMOR * tremor(),
-              y: (was.y + to.y) / 2 + TREMOR * tremor(),
-              z: (was.z + to.z) / 2 + TREMOR * tremor(),
-            };
-          }),
-        });
+  const frameCount = Math.max(
+    ...scripts.map(({ segments }) => segments.reduce((sum, [, durationMs]) => sum + Math.round(durationMs / FRAME_MS), 0)),
+  );
+  for (let k = 0; k < frameCount; k++) {
+    const timeMs = Math.round(k * FRAME_MS * 100) / 100;
+    const hands: TrackedHand[] = [];
+    for (const script of scripts) {
+      const at = handAt(script, k);
+      if (at === null) {
+        continue;
       }
-      const frame: HandFrame = { timeMs, imageAspect: IMAGE_ASPECT, hands };
-      recorder.record(frame);
+      const target = imageLandmarks(at.shape, at.placement);
+      const from = imageLandmarks(at.from, at.placement);
+      const drift = 0.01 * Math.sin(timeMs / 400);
+      hands.push({
+        landmarks: target.map((to, i) => {
+          const was = from[i] ?? to;
+          return {
+            x: (was.x + to.x) / 2 + drift + tremorImageWidths * tremor(),
+            y: (was.y + to.y) / 2 + tremorImageWidths * tremor(),
+            z: (was.z + to.z) / 2 + tremorImageWidths * tremor(),
+          };
+        }),
+      });
     }
-    startMs += frames * FRAME_MS;
-    previous = shape;
+    const frame: HandFrame = { timeMs, imageAspect: IMAGE_ASPECT, hands };
+    recorder.record(frame);
   }
   return recorder.toFile();
 }
+
+/** One hand doing shapes in turn. */
+const oneHand = (segments: Segment[], seed: number) => record([{ segments }], seed);
 
 const folder = new URL("./", import.meta.url);
 const write = (name: string, text: string) => writeFileSync(new URL(name, folder), text + "\n");
@@ -188,11 +257,11 @@ const POSES: [Shape, string][] = [
   ["thumbsUp", "pose-thumbs-up.json"],
 ];
 POSES.forEach(([shape, name], i) => {
-  const segments: [Shape | null, number][] =
+  const segments: Segment[] =
     shape === "openPalm"
       ? [[null, 100], ["openPalm", 800], [null, 200]]
       : [[null, 100], ["openPalm", 300], [shape, 600], ["openPalm", 400]];
-  write(name, record(segments, i + 1));
+  write(name, oneHand(segments, i + 1));
 });
 
 // A relaxed hand passing through each Pose for three frames: with the half-way frames on
@@ -200,12 +269,12 @@ POSES.forEach(([shape, name], i) => {
 const PASS_MS = 3 * FRAME_MS;
 write(
   "passing-through-poses.json",
-  record(
+  oneHand(
     [
       [null, 100],
       ["relaxed", 400],
       ...(["fist", "openPalm", "point", "vSign", "pinch", "thumbsUp"] as const).flatMap(
-        (shape): [Shape, number][] => [
+        (shape): Segment[] => [
           [shape, PASS_MS],
           ["relaxed", 400],
         ],
@@ -217,7 +286,7 @@ write(
 
 write(
   "fist-with-dropout.json",
-  record(
+  oneHand(
     [
       [null, 100],
       ["openPalm", 300],
@@ -230,3 +299,81 @@ write(
     12,
   ),
 );
+
+// Navigate. The camera image is not mirrored: the presenter's right is the image's left (-x).
+write(
+  "navigate-orbit.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      // The presenter moves the open hand to their right by a third of the image height...
+      ["openPalm", 500, { dx: -0.33 }],
+      ["openPalm", 300],
+      // ...then up by a fifth of it.
+      ["openPalm", 400, { dy: -0.2 }],
+      ["openPalm", 300],
+    ],
+    21,
+  ),
+);
+
+// An open palm held still for 2.5 s with four times the usual tremor, on top of the slow sway.
+write("navigate-tremor.json", record([{ segments: [[null, 100], ["openPalm", 2500]] }], 22, 4 * TREMOR));
+
+// The presenter twists the open hand clockwise as they see it on the mirrored screen, which is
+// anticlockwise in the camera image, by 60° about the wrist, holds, then twists it back.
+write(
+  "navigate-spin.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 500, { rollDeg: -60 }],
+      ["openPalm", 400],
+      ["openPalm", 500, { rollDeg: 60 }],
+      ["openPalm", 300],
+    ],
+    23,
+  ),
+);
+
+// Two open hands, a third of the image width apart, spread apart by a quarter of the image
+// height in all, held, then brought back together.
+const twoHands = (spread: number, seed: number) => {
+  const segments = (outwards: number): Segment[] => [
+    [null, 100],
+    ["openPalm", 500],
+    ["openPalm", 500, { dx: outwards * spread }],
+    ["openPalm", 400],
+    ["openPalm", 500, { dx: -outwards * spread }],
+    ["openPalm", 600],
+  ];
+  return record(
+    [
+      { segments: segments(-1), wristAt: [0.32, 0.8], left: true },
+      { segments: segments(1), wristAt: [0.62, 0.8] },
+    ],
+    seed,
+  );
+};
+write("navigate-zoom.json", twoHands(0.125, 24));
+
+// An open hand orbits the camera, then makes a fist twice: within 700 ms of each other (a
+// double fist), or 900 ms apart (two single fists).
+const fistTwice = (openBetweenMs: number, seed: number) =>
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 500, { dx: -0.33, dy: -0.15 }],
+      ["openPalm", 300],
+      ["fist", 300],
+      ["openPalm", openBetweenMs],
+      ["fist", 350],
+      ["openPalm", 600],
+    ],
+    seed,
+  );
+write("navigate-double-fist.json", fistTwice(250, 25));
+write("navigate-two-slow-fists.json", fistTwice(600, 26));
