@@ -21,4 +21,19 @@ export const strings = {
   handIgnoredTooSmall: "Hand ignored: too far from the camera",
   handIgnoredExtra: "Hand ignored: only two hands count",
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
+  // Legend and IPF key
+  colourModeNames: {
+    ipfX: "IPF X",
+    ipfY: "IPF Y",
+    ipfZ: "IPF Z",
+    phase: "Phase",
+    random: "Random",
+  },
+  legendTitle: (colourModeName: string) => `Colour: ${colourModeName}`,
+  ipfLegendNote: (sampleAxis: string) =>
+    `Each Grain shows the crystal direction parallel to the sample ${sampleAxis} axis.`,
+  phaseLabel: (phase: number, laueGroup: string) => `Phase ${phase} (${laueGroup})`,
+  randomLegendNote: "Random colours, only to tell neighbouring Grains apart.",
+  ipfKeyCaption: (laueGroup: string) => `IPF key, Laue group ${laueGroup}`,
+  colourModeKeyHint: "Press C to change the colouring.",
 } as const;

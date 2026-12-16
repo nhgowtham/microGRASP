@@ -1,5 +1,6 @@
 import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
 import { TrackerError, type HandFrame } from "./hands";
+import { createLegend } from "./legend";
 import { createHandOverlay } from "./overlay";
 import { createSession, type Session } from "./session";
 import { strings } from "./strings";
@@ -39,6 +40,9 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   }
   const session = createSession();
   const viewer = createViewer(renderer);
+  const legend = createLegend();
+  root.append(legend.element);
+  let shown: Bundle | null = null;
   startHandTracking(root, session, dependencies.startTracker);
 
   async function open(name: string, load: () => Promise<Bundle>): Promise<void> {
@@ -46,6 +50,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     try {
       const bundle = await load();
       viewer.show(bundle);
+      legend.show(bundle, session.view.colourMode);
+      shown = bundle;
       status.textContent = bundle.sourceFile;
     } catch (error) {
       status.textContent =
@@ -85,6 +91,16 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     },
     { passive: false },
   );
+
+  document.addEventListener("keydown", (event) => {
+    // Leave shortcuts such as Ctrl+C to the browser.
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (session.handleKey({ key: event.key.toLowerCase() }).length > 0 && shown !== null) {
+      legend.show(shown, session.view.colourMode);
+    }
+  });
 
   let lastFrameMs: number | null = null;
   const frame = (nowMs: number): void => {
