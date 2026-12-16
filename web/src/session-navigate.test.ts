@@ -92,3 +92,31 @@ describe("an open hand held still in Navigate, with tremor and sway", () => {
     expect(Math.max(...moved.map((m) => m.distanceRel))).toBeLessThan(0.01);
   });
 });
+
+describe("twisting an open hand in Navigate", () => {
+  // navigate-spin.json: an open palm from 100 ms, twisted about the wrist by 60° clockwise as
+  // the presenter sees it from 600 to 1100 ms, held, and twisted back from 1500 to 2000 ms.
+  const steps = replayFixture("navigate-spin.json");
+
+  it("keeps the open palm held all through the twist", () => {
+    const held = steps.filter(({ timeMs }) => timeMs >= 300).map(({ view }) => view.poses[0]);
+    expect(new Set(held)).toEqual(new Set(["openPalm"]));
+  });
+
+  it("spins the camera about the vertical axis: clockwise turns the Microstructure right", () => {
+    const twist = orbitBetween(steps, 600, 1500);
+
+    // Clockwise turns it the way moving the hand right does: the camera goes left.
+    expect(twist.azimuthRad).toBeLessThan(-45 * DEG);
+    expect(twist.azimuthRad).toBeGreaterThan(-240 * DEG);
+    expect(Math.abs(twist.polarRad)).toBeLessThan(2 * DEG);
+  });
+
+  it("spins back when the hand twists back", () => {
+    const there = orbitBetween(steps, 600, 1500).azimuthRad;
+    const back = orbitBetween(steps, 1500, 2400).azimuthRad;
+
+    expect(back).toBeGreaterThan(0);
+    expect(back).toBeCloseTo(-there, 1);
+  });
+});

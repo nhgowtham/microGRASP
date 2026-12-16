@@ -320,3 +320,20 @@ write(
 
 // An open palm held still for 2.5 s with four times the usual tremor, on top of the slow sway.
 write("navigate-tremor.json", record([{ segments: [[null, 100], ["openPalm", 2500]] }], 22, 4 * TREMOR));
+
+// The presenter twists the open hand clockwise as they see it on the mirrored screen, which is
+// anticlockwise in the camera image, by 60° about the wrist, holds, then twists it back.
+write(
+  "navigate-spin.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 500, { rollDeg: -60 }],
+      ["openPalm", 400],
+      ["openPalm", 500, { rollDeg: 60 }],
+      ["openPalm", 300],
+    ],
+    23,
+  ),
+);

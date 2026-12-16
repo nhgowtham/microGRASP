@@ -2,9 +2,10 @@
  * Navigate: turns the Presenter hands of Navigate Mode into camera Commands. Pure logic, with no
  * DOM, webcam or MediaPipe; time comes in with each frame and is never read from a clock.
  *
- * One open palm, the only Presenter hand, orbits the camera as its wrist moves. The landmarks
- * come in already smoothed (see poses.ts); on top of that, a motion slower than a dead-zone
- * speed is dropped, so the tremor and slow sway of a hand held still do not move the camera.
+ * One open palm, the only Presenter hand, orbits the camera as its wrist moves, and spins it
+ * about the vertical axis as the hand turns about the wrist in the image. The landmarks come in
+ * already smoothed (see poses.ts); on top of that, a motion slower than a dead-zone speed is
+ * dropped, so the tremor and slow sway of a hand held still do not move the camera.
  */
 import type { TrackedHand } from "./hands";
 import type { Pose } from "./poses";
@@ -30,8 +31,15 @@ export interface Navigator {
 const ORBIT_RAD_PER_IMAGE_HEIGHT = Math.PI;
 /** Wrist motion slower than this, in image heights per second, is tremor or sway. */
 const ORBIT_DEAD_ZONE_IMAGE_HEIGHTS_PER_S = 0.15;
+/** Turning the hand by one radian spins the camera by this many. */
+const SPIN_RAD_PER_HAND_RAD = 2;
+/** Turning slower than this, in radians per second, is tremor or sway. */
+const SPIN_DEAD_ZONE_RAD_PER_S = 0.5;
+/** Time constant of the extra easing of the hand's turn. */
+const TURN_EASING_TIME_S = 0.08;
 
 const WRIST = 0;
+const FINGER_BASES = [5, 9, 13, 17] as const; // index, middle, ring, pinky
 
 type Vec2 = [number, number];
 
@@ -39,6 +47,24 @@ type Vec2 = [number, number];
 function imagePoint(hand: TrackedHand, index: number, imageAspect: number): Vec2 {
   const landmark = hand.landmarks[index] ?? { x: Number.NaN, y: Number.NaN };
   return [landmark.x * imageAspect, landmark.y];
+}
+
+/**
+ * How far the hand is turned in the camera image: the angle of the line from its wrist to the
+ * middle of its four finger bases from image up, clockwise in the camera image positive.
+ * Averaging the bases keeps their tremor from turning the line.
+ */
+function handTurnRad(hand: TrackedHand, imageAspect: number): number {
+  const wrist = imagePoint(hand, WRIST, imageAspect);
+  const bases = FINGER_BASES.map((index) => imagePoint(hand, index, imageAspect));
+  const x = bases.reduce((sum, [bx]) => sum + bx, 0) / bases.length;
+  const y = bases.reduce((sum, [, by]) => sum + by, 0) / bases.length;
+  return Math.atan2(x - wrist[0], wrist[1] - y);
+}
+
+/** An angle wrapped into [-π, π). */
+function wrapped(angleRad: number): number {
+  return angleRad - 2 * Math.PI * Math.floor((angleRad + Math.PI) / (2 * Math.PI));
 }
 
 /**
@@ -52,7 +78,7 @@ function beyondDeadZone(change: number[], dtS: number, deadZonePerS: number): nu
 }
 
 /** What the last frame's gesture was, to measure this frame's motion from. */
-type Last = { gesture: "orbit"; id: number; timeMs: number; wrist: Vec2 } | null;
+type Last = { gesture: "orbit"; id: number; timeMs: number; wrist: Vec2; turnRad: number } | null;
 
 export function createNavigator(): Navigator {
   let last: Last = null;
@@ -65,27 +91,35 @@ export function createNavigator(): Navigator {
         return [];
       }
       const wrist = imagePoint(only.smoothed, WRIST, imageAspect);
+      const rawTurnRad = handTurnRad(only.smoothed, imageAspect);
       const previous = last;
-      last = { gesture: "orbit", id: only.id, timeMs, wrist };
       if (previous === null || previous.id !== only.id || timeMs <= previous.timeMs) {
+        last = { gesture: "orbit", id: only.id, timeMs, wrist, turnRad: rawTurnRad };
         return [];
       }
       const dtS = (timeMs - previous.timeMs) / 1000;
+      // The turn rests on a short line across the palm, so it is eased once more.
+      const turnRad =
+        previous.turnRad + wrapped(rawTurnRad - previous.turnRad) * (1 - Math.exp(-dtS / TURN_EASING_TIME_S));
+      last = { gesture: "orbit", id: only.id, timeMs, wrist, turnRad };
       const [dx, dy] = beyondDeadZone(
         [wrist[0] - previous.wrist[0], wrist[1] - previous.wrist[1]],
         dtS,
         ORBIT_DEAD_ZONE_IMAGE_HEIGHTS_PER_S,
       ) as Vec2;
-      if (dx === 0 && dy === 0) {
+      const [turn] = beyondDeadZone([wrapped(turnRad - previous.turnRad)], dtS, SPIN_DEAD_ZONE_RAD_PER_S) as [number];
+      if (dx === 0 && dy === 0 && turn === 0) {
         return [];
       }
-      // The camera image is not mirrored, so the presenter's right is the image's left (-x).
+      // The camera image is not mirrored, so the presenter's right is the image's left (-x),
+      // and a turn they see as clockwise on the mirrored screen is anticlockwise in the image.
       // Like the mouse: moving right turns the Microstructure right (the camera goes left), and
-      // moving up tips its top away (the camera goes down).
+      // moving up tips its top away (the camera goes down). Turning clockwise also turns it
+      // right, about the vertical axis.
       return [
         {
           type: "orbit",
-          deltaAzimuthRad: dx * ORBIT_RAD_PER_IMAGE_HEIGHT,
+          deltaAzimuthRad: dx * ORBIT_RAD_PER_IMAGE_HEIGHT + turn * SPIN_RAD_PER_HAND_RAD,
           deltaPolarRad: -dy * ORBIT_RAD_PER_IMAGE_HEIGHT,
         },
       ];
