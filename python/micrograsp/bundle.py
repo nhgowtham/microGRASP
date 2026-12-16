@@ -1,6 +1,7 @@
 """Bundle writer: the grain table (grains.json) and the zstd-compressed ID volume (ids.bin)."""
 
 import json
+from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import zstandard
 
 from micrograsp.model import GrainMap, measure_grains
 from micrograsp.orient import bunge_euler_from_quaternions, ipf_colours
+from micrograsp.scale import ScaleDown
 
 BUNDLE_FORMAT_VERSION = 1
 ORIENTATION_CONVENTION = (
@@ -31,8 +33,18 @@ PHASE_PALETTE = np.array(
 ) / 255  # fmt: skip
 
 
-def write_bundle(grain_map: GrainMap, bundle_dir: Path, source_name: str) -> None:
-    """Write the Bundle of one GrainMap into bundle_dir, creating it if needed."""
+def write_bundle(
+    grain_map: GrainMap,
+    bundle_dir: Path,
+    source_name: str,
+    scaled_down: ScaleDown | None = None,
+) -> None:
+    """Write the Bundle of one GrainMap into bundle_dir, recording any scaling down applied."""
+    if len(grain_map.grain_ids) > MAX_GRAIN_ID:
+        raise ValueError(
+            f"{len(grain_map.grain_ids):,} Grains remain after scaling down, but a Bundle holds "
+            f"at most {MAX_GRAIN_ID:,} (16-bit grain IDs)"
+        )
     if grain_map.ids.max() > MAX_GRAIN_ID:
         raise ValueError(f"grain IDs above {MAX_GRAIN_ID} do not fit the 16-bit ID volume")
     table = measure_grains(grain_map)
@@ -66,6 +78,7 @@ def write_bundle(grain_map: GrainMap, bundle_dir: Path, source_name: str) -> Non
                 for phase, laue_group in sorted(grain_map.laue_groups.items())
             },
             "colours": COLOUR_CONVENTION,
+            "scaled_down": None if scaled_down is None else asdict(scaled_down),
             "id_volume": {
                 "file": "ids.bin",
                 "dtype": "uint16",
