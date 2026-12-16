@@ -93,10 +93,12 @@ describe("replaying a committed recording through the Session", () => {
     expect(recording.misfires).toEqual([{ timeMs: 233.33 }]);
   });
 
-  it("emits no Commands yet: hands do not drive Gestures until the gesture engine exists", () => {
+  it("reads no Pose from its made-up hand, whose zig-zag depths bend the fingers, so triggers nothing", () => {
     const steps = replay(recording, createSession());
 
+    expect(steps.every(({ view }) => view.poses.every((pose) => pose === null))).toBe(true);
     expect(steps.flatMap(({ commands }) => commands)).toEqual([]);
+    expect(steps.some(({ view }) => view.frozen)).toBe(false);
   });
 
   it("gives the same Commands and view state every time", () => {

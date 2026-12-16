@@ -18,6 +18,13 @@ time.
 
 Keep recordings short (a few seconds): they are test fixtures.
 
+The `pose-*.json`, `passing-through-poses.json` and `fist-with-flicker.json` recordings are
+synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
+
+```sh
+node tests/fixtures/hands/make-synthetic-poses.ts
+```
+
 ## Format (version 1)
 
 A UTF-8 JSON object:
@@ -52,3 +59,11 @@ A UTF-8 JSON object:
 | File | What it shows | Source |
 | --- | --- | --- |
 | `synthetic-presenter-and-bystanders.json` | 16 frames at 30 fps, 16:9: one open Presenter hand moving right (frames 0–13); a distant hand too small to count (frames 5–9); the presenter's second hand plus a third, smaller hand in the front row (frames 10–13); no hands (frames 14–15); a misfire mark at frame 7. | Synthetic: made-up landmarks of an open hand written with the real recorder (`createRecorder` in `web/src/rehearsal.ts`), not captured from a camera. |
+| `pose-fist.json` | 30 fps, 16:9: no hand (0–100 ms), open palm (100–400 ms), fist (400–1000 ms), open palm (1000–1400 ms). | Synthetic: hands built by forward kinematics from joint bends with seeded tremor, written with the real recorder by `make-synthetic-poses.ts`. |
+| `pose-point.json` | As `pose-fist.json`, with point in place of the fist. | Synthetic, as above. |
+| `pose-pinch.json` | As `pose-fist.json`, with pinch (thumb and index tips touching) in place of the fist. | Synthetic, as above. |
+| `pose-v-sign.json` | As `pose-fist.json`, with V-sign in place of the fist. | Synthetic, as above. |
+| `pose-thumbs-up.json` | As `pose-fist.json`, with thumbs up (a fist turned so the thumb points up) in place of the fist. | Synthetic, as above. |
+| `pose-open-palm.json` | No hand (0–100 ms), open palm (100–900 ms), no hand (900–1100 ms). | Synthetic, as above. |
+| `passing-through-poses.json` | A relaxed hand (fingers half bent: no Pose) passing through fist, open palm, point, V-sign, pinch and thumbs up, each for 3 frames (about 100 ms) with 400 ms of relaxed hand between. | Synthetic, as above. |
+| `fist-with-flicker.json` | Open palm, then a fist from 400 ms to about 1233 ms broken by one open-palm frame at about 800 ms, then open palm. | Synthetic, as above. |

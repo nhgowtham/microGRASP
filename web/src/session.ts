@@ -1,11 +1,13 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
  * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
- * colour-mode key and the arrow keys that step through the Gallery, and keeps the Presenter
- * hands of each hand frame from the tracker.
+ * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
+ * of each hand frame from the tracker and the Pose each of them holds, and freezes the view
+ * while a fist is held.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
+import { createPoseTracker, type Pose } from "./poses";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
 export type MouseInput =
@@ -40,7 +42,10 @@ export type Command =
   | { type: "explode"; amount: number }
   /** Offset of the Selected Grain from its place, in µm in the sample frame (x, y, z). */
   | { type: "pullOut"; offsetUm: [number, number, number] }
-  | { type: "setSlicePlane"; plane: SlicePlane | null };
+  | { type: "setSlicePlane"; plane: SlicePlane | null }
+  /** Hold the view as it is while a fist is held, and let it go again. */
+  | { type: "freeze" }
+  | { type: "unfreeze" };
 
 /**
  * An orbit camera around the Microstructure's centre, with the sample z axis up: the azimuth is
@@ -65,6 +70,10 @@ export interface ViewState {
   slicePlane: SlicePlane | null;
   /** The hands of the latest hand frame: Presenter hands, and ignored ones to mark. */
   hands: Hands;
+  /** The held Pose of each Presenter hand, in the order of hands.presenter; null for none. */
+  poses: (Pose | null)[];
+  /** True while a fist is held: hands then change nothing else. */
+  frozen: boolean;
 }
 
 export interface Session {
@@ -77,7 +86,8 @@ export interface Session {
   run(command: Command): void;
   /**
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
-   * Commands it triggered (already applied); none yet, until the gesture engine reads Poses.
+   * Commands it triggered (already applied): freeze when a fist has been held for the dwell
+   * time, unfreeze when the last held fist is released.
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -109,7 +119,10 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
  * The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. The
  * camera, colour mode and tracked hands carry over.
  */
-function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode" | "hands"> {
+function grainViewOfNewMicrostructure(): Omit<
+  ViewState,
+  "camera" | "colourMode" | "hands" | "poses" | "frozen"
+> {
   return {
     highlightedGrainId: null,
     selectedGrainId: null,
@@ -130,7 +143,10 @@ export function createSession(): Session {
     colourMode: "ipfZ",
     ...grainViewOfNewMicrostructure(),
     hands: { presenter: [], ignored: [] },
+    poses: [],
+    frozen: false,
   };
+  const poseTracker = createPoseTracker();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
@@ -170,6 +186,12 @@ export function createSession(): Session {
         return;
       case "setSlicePlane":
         view.slicePlane = command.plane;
+        return;
+      case "freeze":
+        view.frozen = true;
+        return;
+      case "unfreeze":
+        view.frozen = false;
         return;
     }
   }
@@ -219,7 +241,19 @@ export function createSession(): Session {
     run: apply,
     handleHands(frame) {
       view.hands = presenterHands(frame);
-      return [];
+      const { presenterPoses, heldPoses } = poseTracker.update(
+        frame.timeMs,
+        frame.imageAspect,
+        view.hands.presenter,
+      );
+      view.poses = presenterPoses;
+      const fistHeld = heldPoses.includes("fist");
+      if (fistHeld === view.frozen) {
+        return [];
+      }
+      const command: Command = { type: fistHeld ? "freeze" : "unfreeze" };
+      apply(command);
+      return [command];
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);
