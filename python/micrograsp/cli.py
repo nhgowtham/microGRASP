@@ -24,7 +24,9 @@ def main() -> None:
         source: Path = args.source
         bundle_dir = source.with_suffix(".bundle")
         try:
-            convert(source, bundle_dir)
+            scaled_down = convert(source, bundle_dir)
         except (OSError, ValueError) as error:
             parser.exit(1, f"micrograsp convert: {error}\n")
+        if scaled_down is not None:
+            print(scaled_down.summary())
         print(f"Wrote {bundle_dir}")

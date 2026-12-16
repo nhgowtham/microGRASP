@@ -16,6 +16,8 @@ class GrainMap:
     phases: (N,) int32, the phase of each Grain in grain_ids.
     quaternions: (N, 4) float64, ADR 0002 convention: passive (sample to crystal), P = -1,
         scalar first and non-negative.
+    laue_groups: the crystal symmetry of each phase in phases, as a Hermann-Mauguin Laue group
+        symbol such as "m-3m" or "6/mmm".
     """
 
     ids: npt.NDArray[np.int32]
@@ -24,6 +26,7 @@ class GrainMap:
     grain_ids: npt.NDArray[np.int32]
     phases: npt.NDArray[np.int32]
     quaternions: npt.NDArray[np.float64]
+    laue_groups: dict[int, str]
 
 
 @dataclass(frozen=True)
