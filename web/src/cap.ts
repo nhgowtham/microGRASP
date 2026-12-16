@@ -77,7 +77,12 @@ export function capImage(
     centreUm[2] - radiusUm * (u[2] + v[2]),
   ];
 
-  const colourById = new Map(bundle.grains.map((grain) => [grain.id, grain.colours[colourMode]]));
+  // RGBA bytes of each grain ID's colour; IDs with no Grain (0: matrix or void) stay clear.
+  const palette = new Uint8Array(4 * (Math.max(0, ...bundle.grains.map((grain) => grain.id)) + 1));
+  for (const grain of bundle.grains) {
+    const [r, g, b] = grain.colours[colourMode];
+    palette.set([Math.round(r * 255), Math.round(g * 255), Math.round(b * 255), 255], 4 * grain.id);
+  }
   const rgba = new Uint8Array(sidePx * sidePx * 4);
   for (let j = 0; j < sidePx; j++) {
     for (let i = 0; i < sidePx; i++) {
@@ -89,15 +94,11 @@ export function capImage(
         continue;
       }
       const id = bundle.idVolume[(Math.floor(z) * ny + Math.floor(y)) * nx + Math.floor(x)] ?? 0;
-      const colour = colourById.get(id);
-      if (colour === undefined) {
-        continue; // matrix or void
-      }
-      const at = 4 * (j * sidePx + i);
-      rgba[at] = Math.round(colour[0] * 255);
-      rgba[at + 1] = Math.round(colour[1] * 255);
-      rgba[at + 2] = Math.round(colour[2] * 255);
-      rgba[at + 3] = 255;
+      const [from, to] = [4 * id, 4 * (j * sidePx + i)];
+      rgba[to] = palette[from] ?? 0;
+      rgba[to + 1] = palette[from + 1] ?? 0;
+      rgba[to + 2] = palette[from + 2] ?? 0;
+      rgba[to + 3] = palette[from + 3] ?? 0;
     }
   }
   return { widthPx: sidePx, heightPx: sidePx, rgba, cornerUm, uStepUm, vStepUm };

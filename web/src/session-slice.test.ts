@@ -126,3 +126,21 @@ describe("slicing an exploded Microstructure", () => {
     expect(steps.every(({ view }) => view.explodeAmount === 0.6)).toBe(true);
   });
 });
+
+describe("moving to another Microstructure while an open palm holds the Slice plane", () => {
+  it("starts the new Microstructure with no Slice plane, and a fresh one once the palm moves", () => {
+    // slice-raise-lower.json, with the right arrow key pressed at 1300 ms, while the raised
+    // palm is held still, before it is lowered from 1500 ms.
+    const path = fileURLToPath(new URL("../../tests/fixtures/hands/slice-raise-lower.json", import.meta.url));
+    const recording = parseRecording(readFileSync(path, "utf8"));
+    const session = sessionInSlice();
+    const before = replay({ ...recording, frames: recording.frames.filter(({ timeMs }) => timeMs < 1300) }, session);
+    session.handleKey({ key: "ArrowRight" });
+    const after = replay({ ...recording, frames: recording.frames.filter(({ timeMs }) => timeMs >= 1300) }, session);
+
+    expect(before.at(-1)?.view.slicePlane?.offsetRel).toBeGreaterThan(0.4);
+    expect(after.filter(({ timeMs }) => timeMs < 1500).every(({ view }) => view.slicePlane === null)).toBe(true);
+    // Lowered from the centre, not from where the old plane was raised to.
+    expect(planeAt(after, 1800)?.offsetRel).toBeLessThan(-0.3);
+  });
+});

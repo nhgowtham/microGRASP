@@ -106,6 +106,8 @@ export function createSlicer(): Slicer {
   let grip: Grip | null = null;
   /** The last frame's plane, held back until this frame shows the same palm still held. */
   let pending: SlicePlane | null = null;
+  /** The plane as the slicer last left it, to notice another Command changing it. */
+  let known: SlicePlane | null = null;
 
   return {
     update(imageAspect, hands, plane) {
@@ -117,11 +119,13 @@ export function createSlicer(): Slicer {
       }
       const [, wristY] = imagePoint(hand.smoothed, WRIST, imageAspect);
       const turnRad = handTurnRad(hand.smoothed, imageAspect);
-      if (grip?.id !== hand.id) {
+      // A plane changed by anything else (a new Microstructure clears it) is gripped afresh.
+      if (grip?.id !== hand.id || !samePlaneOrNone(plane, known)) {
         const held = plane ?? horizontalPlane();
         const tiltAxes = tiltOf(held.normal);
         grip = { id: hand.id, wristY, turnRad, plane: held, offsetRel: held.offsetRel, startTiltAxes: tiltAxes, tiltAxes };
         pending = null;
+        known = plane;
         return [];
       }
       // Image y grows downwards, so raising the palm moves the plane along its normal.
@@ -144,6 +148,7 @@ export function createSlicer(): Slicer {
       if (released === null || samePlane(released, plane ?? horizontalPlane())) {
         return [];
       }
+      known = released;
       return [{ type: "setSlicePlane", plane: released }];
     },
   };
@@ -151,4 +156,8 @@ export function createSlicer(): Slicer {
 
 function samePlane(a: SlicePlane, b: SlicePlane): boolean {
   return a.offsetRel === b.offsetRel && a.normal.every((value, i) => value === b.normal[i]);
+}
+
+function samePlaneOrNone(a: SlicePlane | null, b: SlicePlane | null): boolean {
+  return a === null || b === null ? a === b : samePlane(a, b);
 }
