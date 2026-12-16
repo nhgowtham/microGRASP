@@ -38,7 +38,7 @@ export interface AppDependencies {
 
 /**
  * Render the microGRASP page into `root`: a canvas that shows a dropped or linked Bundle, or the
- * Microstructures of a linked Gallery, stepped through with the arrow keys.
+ * Microstructures of a linked Gallery, stepped through with the arrow keys or swipes.
  */
 export function mountApp(root: HTMLElement, dependencies: AppDependencies): void {
   const heading = document.createElement("h1");
@@ -80,8 +80,6 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       },
     );
   };
-  startHandTracking(root, session, hud, dependencies.startTracker, rehearsal.record, takeSnapshot);
-
   let gallery: Gallery | null = null;
   // Counts opens, so a slow load finishing after a newer one has started is not shown.
   let latestOpen = 0;
@@ -157,6 +155,26 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     { passive: false },
   );
 
+  /**
+   * Do what a Command from a key or a hand needs beyond the view state: save a snapshot, update
+   * the legend, step through the Gallery. Returns whether it stepped through the Gallery.
+   */
+  function followCommand(command: Command): boolean {
+    takeSnapshot(command);
+    const current = gallery;
+    if (command.type === "nextColourMode" && shown !== null) {
+      legend.show(shown, session.view.colourMode);
+    } else if (command.type === "nextMicrostructure" && current !== null) {
+      void open(strings.nextMicrostructure, () => current.step(1));
+      return true;
+    } else if (command.type === "previousMicrostructure" && current !== null) {
+      void open(strings.previousMicrostructure, () => current.step(-1));
+      return true;
+    }
+    return false;
+  }
+  startHandTracking(root, session, hud, dependencies.startTracker, rehearsal.record, followCommand);
+
   document.addEventListener("keydown", (event) => {
     // Leave shortcuts such as Ctrl+C to the browser.
     if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -168,16 +186,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       return;
     }
     for (const command of session.handleKey({ key })) {
-      takeSnapshot(command);
-      const current = gallery;
-      if (command.type === "nextColourMode" && shown !== null) {
-        legend.show(shown, session.view.colourMode);
-      } else if (command.type === "nextMicrostructure" && current !== null) {
+      if (followCommand(command)) {
         event.preventDefault();
-        void open(strings.nextMicrostructure, () => current.step(1));
-      } else if (command.type === "previousMicrostructure" && current !== null) {
-        event.preventDefault();
-        void open(strings.previousMicrostructure, () => current.step(-1));
       }
     }
   });

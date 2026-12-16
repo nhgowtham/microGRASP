@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mountApp, type AppDependencies } from "./app";
+import type { HandFrame } from "./hands";
 import { HELPER_URL } from "./helper";
+import { parseRecording } from "./rehearsal";
 
 // jsdom gives modules an http: import.meta.url, so the fixture is found from web/, where vitest runs.
 const FIXTURE_DIR = resolve("../tests/fixtures/bundles/synthetic_cubic_24x20x16.bundle") + "/";
@@ -27,6 +29,33 @@ const pageDependencies = (overrides: Partial<AppDependencies> = {}): AppDependen
   search: "",
   ...overrides,
 });
+
+/** A Gallery of two Microstructures, a and b, served from talk/; fetched lists what was asked for. */
+function twoMicrostructureGallery(): { fetchFile: typeof fetch; fetched: string[] } {
+  const table = JSON.parse(readFileSync(FIXTURE_DIR + "grains.json", "utf8")) as {
+    metadata: { source_file: string };
+  };
+  const files: Record<string, string | Uint8Array> = {
+    "talk/gallery.json": JSON.stringify({
+      gallery_format_version: 1,
+      bundles: ["a", "b"].map((name) => ({ path: `${name}.bundle`, source_file: name })),
+    }),
+  };
+  for (const name of ["a", "b"]) {
+    table.metadata.source_file = `${name}.dream3d`;
+    files[`talk/${name}.bundle/grains.json`] = JSON.stringify(table);
+    files[`talk/${name}.bundle/scene.glb`] = new Uint8Array(readFileSync(FIXTURE_DIR + "scene.glb"));
+  }
+  const fetched: string[] = [];
+  const fetchFile: typeof fetch = (input) => {
+    fetched.push(String(input));
+    const body = files[String(input)];
+    return Promise.resolve(
+      body === undefined ? new Response(null, { status: 404 }) : new Response(body.slice()),
+    );
+  };
+  return { fetchFile, fetched };
+}
 
 describe("mountApp", () => {
   it("shows the microGRASP page, asking for a Bundle", () => {
@@ -104,28 +133,7 @@ describe("mountApp", () => {
   it("opens the Gallery in ?gallery= and steps through it with the arrow keys", async () => {
     const root = document.createElement("div");
     document.body.append(root);
-    const table = JSON.parse(readFileSync(FIXTURE_DIR + "grains.json", "utf8")) as {
-      metadata: { source_file: string };
-    };
-    const files: Record<string, string | Uint8Array> = {
-      "talk/gallery.json": JSON.stringify({
-        gallery_format_version: 1,
-        bundles: ["a", "b"].map((name) => ({ path: `${name}.bundle`, source_file: name })),
-      }),
-    };
-    for (const name of ["a", "b"]) {
-      table.metadata.source_file = `${name}.dream3d`;
-      files[`talk/${name}.bundle/grains.json`] = JSON.stringify(table);
-      files[`talk/${name}.bundle/scene.glb`] = new Uint8Array(readFileSync(FIXTURE_DIR + "scene.glb"));
-    }
-    const fetched: string[] = [];
-    const fetchFile: typeof fetch = (input) => {
-      fetched.push(String(input));
-      const body = files[String(input)];
-      return Promise.resolve(
-        body === undefined ? new Response(null, { status: 404 }) : new Response(body.slice()),
-      );
-    };
+    const { fetchFile, fetched } = twoMicrostructureGallery();
     const status = () => root.querySelector("[role=status]")?.textContent;
     const press = (key: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key }));
 
@@ -136,6 +144,36 @@ describe("mountApp", () => {
     press("ArrowRight");
     await expect.poll(status).toMatch(/^b\.dream3d \(2 of 2/);
     press("ArrowLeft");
+    await expect.poll(status).toMatch(/^a\.dream3d \(1 of 2/);
+    root.remove();
+  });
+
+  it("steps through the Gallery with swipes of an open hand", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const { fetchFile } = twoMicrostructureGallery();
+    let emit: (frame: HandFrame) => void = () => undefined;
+    const status = () => root.querySelector("[role=status]")?.textContent;
+    mountApp(
+      root,
+      pageDependencies({
+        search: "?gallery=talk/gallery.json",
+        fetchFile,
+        startTracker: (onFrame) => {
+          emit = onFrame;
+          return Promise.resolve();
+        },
+      }),
+    );
+    await expect.poll(status).toMatch(/^a\.dream3d \(1 of 2/);
+    // navigate-swipes.json: a swipe to the presenter's right from 600 ms, one to their left from 2867 ms.
+    const swipes = parseRecording(readFileSync(resolve("../tests/fixtures/hands/navigate-swipes.json"), "utf8"));
+    const framesUpTo = (fromMs: number, toMs: number) =>
+      swipes.frames.filter(({ timeMs }) => timeMs >= fromMs && timeMs < toMs).forEach((frame) => emit(frame));
+
+    framesUpTo(0, 2000);
+    await expect.poll(status).toMatch(/^b\.dream3d \(2 of 2/);
+    framesUpTo(2000, Infinity);
     await expect.poll(status).toMatch(/^a\.dream3d \(1 of 2/);
     root.remove();
   });

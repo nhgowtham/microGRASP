@@ -7,6 +7,11 @@
  * only Presenter hands, zoom as they spread apart or close together. The landmarks come in
  * already smoothed (see poses.ts); on top of that, a motion slower than a dead-zone speed is
  * dropped, so the tremor and slow sway of a hand held still do not move the camera.
+ *
+ * A fast sideways sweep of the one open palm is a swipe instead: to the presenter's right it
+ * moves to the next Microstructure in the Gallery, to their left to the previous one, as the
+ * arrow keys do. Only a sweep faster than ordinary hand movement counts, and one sweep makes
+ * one swipe however long it lasts.
  */
 import type { TrackedHand } from "./hands";
 import type { Pose } from "./poses";
@@ -42,6 +47,19 @@ const TURN_EASING_TIME_S = 0.08;
 const ZOOM_GAIN = 2;
 /** A change of the natural log of the hands' spread slower than this, per second, is sway. */
 const ZOOM_DEAD_ZONE_PER_S = 0.2;
+
+/** A sideways sweep faster than this, in image heights per second, is a swipe. */
+const SWIPE_SPEED_IMAGE_HEIGHTS_PER_S = 1.5;
+/** The sweep's speed is measured over this long, so a one-frame jump of the tracker is not one. */
+const SWIPE_WINDOW_MS = 100;
+/** A swipe moves at least this many times further sideways than up or down. */
+const SWIPE_MIN_SIDEWAYS_RATIO = 2;
+/** The hand is still sweeping while it moves faster than this, in image heights per second. */
+const SWEEPING_IMAGE_HEIGHTS_PER_S = 1;
+/** A swipe's sweep has ended once the hand moves slower than this, in image heights per second. */
+const SWIPE_SETTLED_IMAGE_HEIGHTS_PER_S = 0.3;
+/** No second swipe within this time of the last, so a quick return stroke does not swipe back. */
+const SWIPE_COOLDOWN_MS = 600;
 
 const WRIST = 0;
 const FINGER_BASES = [5, 9, 13, 17] as const; // index, middle, ring, pinky
@@ -168,10 +186,96 @@ function sameGesture(a: Last, b: Last): boolean {
   return false;
 }
 
+/** Where the orbiting hand's wrist was in the recent frames, in image heights. */
+interface WristSample {
+  timeMs: number;
+  wrist: Vec2;
+}
+
+/**
+ * Swipes of the orbiting hand. Takes its wrist each frame and says whether the hand is sweeping
+ * (moving fast) and whether this frame's sweep is a new swipe.
+ */
+function createSwipeDetector() {
+  let id: number | null = null;
+  let recent: WristSample[] = [];
+  /** True from a swipe until the hand stops sweeping: one sweep is one swipe. */
+  let swiped = false;
+  let lastSwipeMs = -Infinity;
+
+  /** Forget the hand: the next one starts afresh. */
+  function reset(): void {
+    id = null;
+    recent = [];
+    swiped = false;
+  }
+
+  return {
+    reset,
+    /**
+     * Take the wrist of the orbiting hand, handId, at timeMs. sweeping: it moves fast; swipe: the
+     * Command of a swipe that starts now; swiping: the rest of a swipe's sweep, after the swipe.
+     */
+    update(
+      timeMs: number,
+      handId: number,
+      wrist: Vec2,
+    ): { sweeping: boolean; swipe: Command | null; swiping: boolean } {
+      if (handId !== id) {
+        reset();
+        id = handId;
+      }
+      const previous = recent[recent.length - 1];
+      recent = [...recent.filter((s) => s.timeMs >= timeMs - SWIPE_WINDOW_MS), { timeMs, wrist }];
+      const stepS = previous === undefined ? 0 : (timeMs - previous.timeMs) / 1000;
+      const speed =
+        previous === undefined || stepS <= 0
+          ? 0
+          : Math.hypot(wrist[0] - previous.wrist[0], wrist[1] - previous.wrist[1]) / stepS;
+      const sweeping = speed > SWEEPING_IMAGE_HEIGHTS_PER_S;
+      // The hand slows down after a swipe; that slowing is still the swipe, not an orbit.
+      if (speed < SWIPE_SETTLED_IMAGE_HEIGHTS_PER_S) {
+        swiped = false;
+      }
+      const swiping = swiped;
+      const oldest = recent[0];
+      const spanS = oldest === undefined ? 0 : (timeMs - oldest.timeMs) / 1000;
+      // Measure over at least two frame steps (half the window), not a single one.
+      if (
+        oldest === undefined ||
+        swiped ||
+        spanS < SWIPE_WINDOW_MS / 2000 ||
+        timeMs - lastSwipeMs < SWIPE_COOLDOWN_MS
+      ) {
+        return { sweeping, swipe: null, swiping };
+      }
+      const dx = wrist[0] - oldest.wrist[0];
+      const dy = wrist[1] - oldest.wrist[1];
+      if (
+        Math.abs(dx) / spanS < SWIPE_SPEED_IMAGE_HEIGHTS_PER_S ||
+        Math.abs(dx) < SWIPE_MIN_SIDEWAYS_RATIO * Math.abs(dy)
+      ) {
+        return { sweeping, swipe: null, swiping };
+      }
+      swiped = true;
+      lastSwipeMs = timeMs;
+      // The camera image is not mirrored: the presenter's right is the image's left (-x).
+      return {
+        sweeping,
+        swipe: { type: dx < 0 ? "nextMicrostructure" : "previousMicrostructure" },
+        swiping: false,
+      };
+    },
+  };
+}
+
 export function createNavigator(): Navigator {
   let last: Last = null;
   /** The last frame's Commands, held back until this frame shows the gesture still going on. */
   let pending: Command[] = [];
+  const swipes = createSwipeDetector();
+  /** Orbit Commands held back while the hand sweeps, until it is clear whether it swipes. */
+  let heldBack: Command[] = [];
 
   return {
     update(timeMs, imageAspect, hands) {
@@ -190,7 +294,28 @@ export function createNavigator(): Navigator {
       const released = sameGesture(last, gesture.last) ? pending : [];
       pending = gesture.commands;
       last = gesture.last;
-      return released;
+      if (last?.gesture !== "orbit") {
+        // A sweep that ends with the hand lost or changing shape is too unclear to orbit.
+        swipes.reset();
+        heldBack = [];
+        return released;
+      }
+      // A swipe starts as a fast move of the open hand, which would orbit the camera before it
+      // is fast enough to tell. So the orbit is held back while the hand sweeps, dropped if the
+      // sweep turns out to be a swipe, and sent once the hand slows down if it does not.
+      const { sweeping, swipe, swiping } = swipes.update(timeMs, last.id, last.wrist);
+      if (swipe !== null || swiping) {
+        heldBack = [];
+        pending = [];
+        return swipe === null ? [] : [swipe];
+      }
+      if (sweeping) {
+        heldBack = [...heldBack, ...released];
+        return [];
+      }
+      const all = [...heldBack, ...released];
+      heldBack = [];
+      return all;
     },
   };
 }
