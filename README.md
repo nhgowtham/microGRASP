@@ -36,8 +36,8 @@ the curated Gallery in `web/public/gallery/`.
 
 The curated Gallery holds generated Microstructures only (Neper, DREAM.3D and DAMASK), and each
 Bundle's `metadata.generated_by` records the tool and commands that made it. Regenerate it with
-`uv run python gallery/generate.py`, which needs Neper, DREAM.3D's `PipelineRunner` and a Python
-with DAMASK on `PATH` (or named by `NEPER`, `PIPELINE_RUNNER` and `DAMASK_PYTHON`).
+`uv run python gallery/generate.py`, which needs Neper and DREAM.3D's `PipelineRunner` (on `PATH`,
+or named by `NEPER` and `PIPELINE_RUNNER`) and a Python with DAMASK named by `DAMASK_PYTHON`.
 
 ```sh
 uv run micrograsp convert examples/dream3d/synthetic_cubic_24x20x16.dream3d
