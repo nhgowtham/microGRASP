@@ -4,13 +4,14 @@
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
- * the S key, moves to the next Mode on a V-sign, and in Navigate Mode orbits, spins and zooms
- * the camera with open hands.
+ * the S key, moves to the next Mode on a V-sign, in Navigate Mode orbits, spins and zooms the
+ * camera with open hands, and in Slice Mode moves and tilts the Slice plane with an open palm.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
 import { createNavigator } from "./navigate";
 import { createPoseTracker, type Pose } from "./poses";
+import { createSlicer } from "./slice";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
 export type MouseInput =
@@ -105,7 +106,8 @@ export interface Session {
    * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
    * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
-   * navigate.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made
+   * navigate.ts); in Slice while not frozen, move and tilt the Slice plane as the open palm rises,
+   * falls and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made
    * in that time acts only once released and made again. A pinch in Pick that goes straight
    * into a V-sign has its Pull-out put back to where it was when the pinch began.
    */
@@ -178,6 +180,7 @@ export function createSession(): Session {
   };
   const poseTracker = createPoseTracker();
   const navigator = createNavigator();
+  const slicer = createSlicer();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
   /** When the last fist that did not complete a double fist was made. */
   let lastFistMs = -Infinity;
@@ -345,8 +348,8 @@ export function createSession(): Session {
       }
       vSignWasHeld = vSignHeld;
       commands.forEach(apply);
-      const navigating = view.mode === "navigate" && !view.frozen && frame.timeMs >= cooldownUntilMs;
-      const hands = navigating
+      const following = !view.frozen && frame.timeMs >= cooldownUntilMs;
+      const hands = following
         ? update.presenterHands.map(({ id, smoothed, shown }, i) => {
             // A held Pose outlasts its shape by the release dwell; a hand that has started to
             // change shape (a thumbs-up turns the whole hand) must not move the camera.
@@ -354,7 +357,10 @@ export function createSession(): Session {
             return { id, smoothed, pose: shown === pose && !deadIds.has(id) ? pose : null };
           })
         : [];
-      const moves = navigator.update(frame.timeMs, frame.imageAspect, hands);
+      const moves = [
+        ...navigator.update(frame.timeMs, frame.imageAspect, view.mode === "navigate" ? hands : []),
+        ...slicer.update(frame.imageAspect, view.mode === "slice" ? hands : [], view.slicePlane),
+      ];
       moves.forEach(apply);
       return [...commands, ...moves];
     },

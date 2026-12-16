@@ -547,3 +547,39 @@ write(
     30,
   ),
 );
+
+// Slice. An open palm, held still, raised by a fifth of the image height, held, then lowered
+// by three fifths of it, which takes the Slice plane past the bottom of the Microstructure.
+write(
+  "slice-raise-lower.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 500, { dy: -0.2 }],
+      ["openPalm", 400],
+      ["openPalm", 1000, { dy: 0.6 }],
+      ["openPalm", 400],
+    ],
+    41,
+  ),
+);
+
+// An open palm, held still, tilted clockwise as the presenter sees it (anticlockwise in the
+// camera image) by 40° about the wrist, held, tilted on by 25°, held, and on by 25° more, held.
+write(
+  "slice-tilt.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 500],
+      ["openPalm", 500, { rollDeg: -40 }],
+      ["openPalm", 400],
+      ["openPalm", 400, { rollDeg: -25 }],
+      ["openPalm", 400],
+      ["openPalm", 400, { rollDeg: -25 }],
+      ["openPalm", 400],
+    ],
+    42,
+  ),
+);

@@ -18,8 +18,8 @@ time.
 
 Keep recordings short (a few seconds): they are test fixtures.
 
-The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json`, `navigate-*.json` and
-`mode-*.json` recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
+The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json`, `navigate-*.json`,
+`mode-*.json` and `slice-*.json` recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
 
 ```sh
 node tests/fixtures/hands/make-synthetic-poses.ts
@@ -83,3 +83,5 @@ A UTF-8 JSON object:
 | `navigate-slow-sweeps.json` | 30 fps, 16:9: as `navigate-swipes.json`, but every sweep takes a second: ordinary hand movement, not a swipe. | Synthetic, as above. |
 | `navigate-swipe-and-back.json` | 30 fps, 16:9: an open palm from 100 ms, swiped to the presenter's right as in `navigate-swipes.json` from 600 ms, held for 200 ms, swiped straight back to their left from 967 ms, held to 1800 ms. | Synthetic, as above. |
 | `navigate-brisk-move-up.json` | 30 fps, 16:9: an open palm from 100 ms, moved up by half the image height in about 167 ms from 600 ms (as fast as a swipe, but not sideways), held to 1433 ms. | Synthetic, as above. |
+| `slice-raise-lower.json` | 30 fps, 16:9: an open palm from 100 ms, held still to 600 ms, raised by a fifth of the image height from 600 to 1100 ms, held, lowered by three fifths of it from 1500 to 2500 ms, held to 2900 ms. | Synthetic, as above. |
+| `slice-tilt.json` | 30 fps, 16:9: an open palm from 100 ms, held still to 600 ms, tilted about the wrist clockwise as the presenter sees it on the mirrored screen (anticlockwise in the camera image) by 40° from 600 to 1100 ms, held, by 25° more from 1500 to 1900 ms, held, and by 25° more from 2300 to 2700 ms, held to 3100 ms. | Synthetic, as above. |
