@@ -17,7 +17,9 @@ def main() -> None:
     convert_parser = commands.add_parser(
         "convert", help="convert a raw Microstructure file into a Bundle (<name>.bundle beside it)"
     )
-    convert_parser.add_argument("source", type=Path, help="a DREAM3D 6.x .dream3d file")
+    convert_parser.add_argument(
+        "source", type=Path, help="a DREAM3D 6.x .dream3d or Neper .tesr/.tess file"
+    )
     args = parser.parse_args()
 
     if args.command == "convert":
