@@ -1,6 +1,7 @@
-import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
+import { BUNDLE_FILE_NAMES, BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
 import { openGallery, type Gallery } from "./gallery";
 import { TrackerError, type HandFrame } from "./hands";
+import { loadBundleFromHelper } from "./helper";
 import { createLegend } from "./legend";
 import { createHandOverlay } from "./overlay";
 import { createRecorder, type Recorder } from "./rehearsal";
@@ -106,7 +107,13 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       // Entries must be taken while the drop event runs; the browser empties the list after.
       const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []);
       gallery = null;
-      void open(strings.droppedBundle, async () => loadBundleFromFiles(await filesIn(entries)));
+      void open(strings.droppedBundle, async () => {
+        const files = await filesIn(entries);
+        const [only] = files;
+        return only !== undefined && isRawFile(files)
+          ? loadBundleFromHelper(only, dependencies.fetchFile)
+          : loadBundleFromFiles(files);
+      });
     }
   });
 
@@ -159,6 +166,13 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Whether dropped files are one raw Microstructure file, not a Bundle (a .zip or its files). */
+function isRawFile(files: readonly File[]): boolean {
+  const [only] = files;
+  const name = only?.name.toLowerCase() ?? "";
+  return files.length === 1 && !name.endsWith(".zip") && !BUNDLE_FILE_NAMES.includes(name);
 }
 
 /** Show the hand overlay and feed hand frames to the Session; say so if tracking cannot start. */

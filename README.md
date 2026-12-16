@@ -36,3 +36,14 @@ arrow keys; the next Microstructure is preloaded.
 ```sh
 uv run micrograsp convert examples/dream3d/synthetic_cubic_24x20x16.dream3d
 ```
+
+To drop raw files (such as a .dream3d file) straight on the page, run the local helper while the
+web app is open. It converts each dropped file on 127.0.0.1:8737 and caches the Bundle by the
+file's hash and the microGRASP version, so a file opened before appears at once. Only the web
+app itself may use the helper: pages on https://nhgowtham.github.io, and on http://localhost or
+http://127.0.0.1 at any port (`pnpm dev`, `pnpm preview`). Requests from any other web page are
+refused, so other sites you have open cannot send it files.
+
+```sh
+uv run micrograsp serve
+```
