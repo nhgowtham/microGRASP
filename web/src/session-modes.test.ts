@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseRecording, replay, type Recording, type ReplayStep } from "./rehearsal";
-import { createSession, type Session } from "./session";
+import { createSession, type Command, type Session } from "./session";
 
 function recording(name: string): Recording {
   const path = fileURLToPath(new URL(`../../tests/fixtures/hands/${name}`, import.meta.url));
@@ -81,5 +81,68 @@ describe("the Mode cooldown after a V-sign", () => {
     const steps = replayFixture("mode-v-sign-then-fist.json");
 
     expect(timedCommands(steps).map(({ type }) => type)).toEqual(["nextMode", "freeze", "unfreeze"]);
+  });
+});
+
+describe("switching Mode", () => {
+  it("keeps the Selected Grain, Pull-out, Explode and Slice plane", () => {
+    const session = createSession();
+    session.run({ type: "selectGrain", grainId: 7 });
+    session.run({ type: "pullOut", offsetUm: [3, -2, 5] });
+    session.run({ type: "explode", amount: 0.6 });
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.25 } });
+
+    const steps = replayFixture("mode-v-sign-cycle.json", session);
+
+    expect(new Set(steps.map(({ view }) => view.mode))).toEqual(new Set(["navigate", "pick", "slice"]));
+    for (const { view } of steps) {
+      expect(view.selectedGrainId).toBe(7);
+      expect(view.pullOutOffsetUm).toEqual([3, -2, 5]);
+      expect(view.explodeAmount).toBe(0.6);
+      expect(view.slicePlane).toEqual({ normal: [0, 0, 1], offsetRel: 0.25 });
+    }
+  });
+});
+
+describe("a V-sign made straight out of a pinch in Pick", () => {
+  /**
+   * Replay a recording from Pick Mode with Grain 7 selected and pulled out by [3, -2, 5] µm,
+   * dragging it to [40, 0, 0] µm once the pinch is held. The drag is run directly here: it
+   * stands in for the pinch-and-drag Pull-out, which the Session does not do yet.
+   */
+  function pinchAndDrag(name: string): { session: Session; commands: Command[] } {
+    const session = createSession();
+    session.run({ type: "nextMode" });
+    session.run({ type: "selectGrain", grainId: 7 });
+    session.run({ type: "pullOut", offsetUm: [3, -2, 5] });
+    let dragged = false;
+    const commands = recording(name).frames.flatMap((frame) => {
+      const triggered = session.handleHands(frame);
+      if (!dragged && session.view.poses[0] === "pinch") {
+        session.run({ type: "pullOut", offsetUm: [40, 0, 0] });
+        dragged = true;
+      }
+      return triggered;
+    });
+    expect(dragged).toBe(true);
+    return { session, commands };
+  }
+
+  it("switches the Mode, undoes that drag's Pull-out and keeps the Selected Grain", () => {
+    // mode-v-sign-mid-pinch.json: a pinch from 400 to 1000 ms, then straight into a V-sign.
+    const { session, commands } = pinchAndDrag("mode-v-sign-mid-pinch.json");
+
+    expect(session.view.mode).toBe("slice");
+    expect(session.view.selectedGrainId).toBe(7);
+    expect(session.view.pullOutOffsetUm).toEqual([3, -2, 5]);
+    expect(commands).toContainEqual({ type: "pullOut", offsetUm: [3, -2, 5] });
+  });
+
+  it("but a pinch released into an open palm keeps that drag's Pull-out", () => {
+    // pose-pinch.json: a pinch from 400 to 1000 ms, then an open palm.
+    const { session } = pinchAndDrag("pose-pinch.json");
+
+    expect(session.view.mode).toBe("pick");
+    expect(session.view.pullOutOffsetUm).toEqual([40, 0, 0]);
   });
 });

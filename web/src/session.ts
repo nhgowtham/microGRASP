@@ -106,7 +106,8 @@ export interface Session {
    * once when a V-sign has been held for the dwell time; and, in Navigate while
    * not frozen, orbit, spin and zoom as the open hands move (see navigate.ts). For
    * MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made in that time acts
-   * only once released and made again.
+   * only once released and made again. A pinch in Pick that goes straight into a V-sign has its
+   * Pull-out put back to where it was when the pinch began.
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -187,6 +188,8 @@ export function createSession(): Session {
   let heldById = new Map<number, Pose | null>();
   /** Presenter hands whose held Pose was made during the Mode cooldown, by tracking id. */
   const deadIds = new Set<number>();
+  /** The Pull-out when the pinch now held in Pick began, while there is one. */
+  let pinchFromUm: [number, number, number] | null = null;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -329,6 +332,16 @@ export function createSession(): Session {
         commands.push({ type: "snapshot" });
       }
       thumbsUpWasHeld = thumbsUpHeld;
+      const pinchHeld = livePoses.includes("pinch");
+      if (pinchHeld && pinchFromUm === null && view.mode === "pick" && view.selectedGrainId !== null) {
+        pinchFromUm = view.pullOutOffsetUm;
+      } else if (!pinchHeld && pinchFromUm !== null) {
+        // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
+        if (update.presenterHands.some(({ shown }) => shown === "vSign")) {
+          commands.push({ type: "pullOut", offsetUm: pinchFromUm });
+        }
+        pinchFromUm = null;
+      }
       const vSignHeld = livePoses.includes("vSign");
       if (vSignHeld && !vSignWasHeld) {
         commands.push({ type: "nextMode" });
