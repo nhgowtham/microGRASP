@@ -1,7 +1,7 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
- * three.js, so it can be tested by replaying input. This first slice handles mouse orbit and
- * zoom; hand frames from the tracker arrive here later.
+ * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom and the
+ * arrow keys that step through the Gallery; hand frames from the tracker arrive here later.
  */
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
@@ -11,10 +11,30 @@ export type MouseInput =
   | { kind: "pointerUp" }
   | { kind: "wheel"; deltaYPx: number };
 
+/** Keyboard input, with key as KeyboardEvent.key reports it. */
+export type KeyInput = { kind: "keyDown"; key: string };
+
+/** A Slice plane: points p with dot(normal, p - centre) = offsetRel × bounding-sphere radius. */
+export interface SlicePlane {
+  /** Unit normal in the sample frame (x, y, z). */
+  normal: [number, number, number];
+  offsetRel: number;
+}
+
 export type Command =
   | { type: "orbit"; deltaAzimuthRad: number; deltaPolarRad: number }
   /** Multiply the camera distance by factor (> 1 moves away). */
-  | { type: "zoom"; factor: number };
+  | { type: "zoom"; factor: number }
+  /** Move to the next or previous Microstructure in the Gallery. */
+  | { type: "nextMicrostructure" }
+  | { type: "previousMicrostructure" }
+  | { type: "highlightGrain"; grainId: number | null }
+  | { type: "selectGrain"; grainId: number | null }
+  /** 0 is assembled; larger amounts move Grains further out. */
+  | { type: "explode"; amount: number }
+  /** Offset of the Selected Grain from its place, in µm in the sample frame (x, y, z). */
+  | { type: "pullOut"; offsetUm: [number, number, number] }
+  | { type: "setSlicePlane"; plane: SlicePlane | null };
 
 /**
  * An orbit camera around the Microstructure's centre, with the sample z axis up: the azimuth is
@@ -30,12 +50,21 @@ export interface CameraState {
 export interface ViewState {
   /** The camera as shown now, damped towards where the Commands sent it. */
   camera: CameraState;
+  highlightedGrainId: number | null;
+  selectedGrainId: number | null;
+  explodeAmount: number;
+  pullOutOffsetUm: [number, number, number];
+  slicePlane: SlicePlane | null;
 }
 
 export interface Session {
   readonly view: ViewState;
   /** Handle one mouse input and return the Commands it triggered (already applied). */
   handleMouse(input: MouseInput): Command[];
+  /** Handle one key press and return the Commands it triggered (already applied). */
+  handleKey(input: KeyInput): Command[];
+  /** Apply one Command, whatever input it came from. */
+  run(command: Command): void;
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -53,25 +82,65 @@ function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
 }
 
+/** Keys that trigger a Command; the same Commands swipes trigger later. */
+const KEY_COMMANDS: Partial<Record<string, Command>> = {
+  ArrowRight: { type: "nextMicrostructure" },
+  ArrowLeft: { type: "previousMicrostructure" },
+};
+
+/** The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. */
+function grainViewOfNewMicrostructure(): Omit<ViewState, "camera"> {
+  return {
+    highlightedGrainId: null,
+    selectedGrainId: null,
+    explodeAmount: 0,
+    pullOutOffsetUm: [0, 0, 0],
+    slicePlane: null,
+  };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
 export function createSession(): Session {
   const goal = isometricCamera();
-  const view: ViewState = { camera: isometricCamera() };
+  const view: ViewState = { camera: isometricCamera(), ...grainViewOfNewMicrostructure() };
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
-    if (command.type === "orbit") {
-      goal.azimuthRad += command.deltaAzimuthRad;
-      goal.polarRad = clamp(
-        goal.polarRad + command.deltaPolarRad,
-        POLAR_MARGIN_RAD,
-        Math.PI - POLAR_MARGIN_RAD,
-      );
-    } else {
-      goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
+    switch (command.type) {
+      case "orbit":
+        goal.azimuthRad += command.deltaAzimuthRad;
+        goal.polarRad = clamp(
+          goal.polarRad + command.deltaPolarRad,
+          POLAR_MARGIN_RAD,
+          Math.PI - POLAR_MARGIN_RAD,
+        );
+        return;
+      case "zoom":
+        goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
+        return;
+      case "nextMicrostructure":
+      case "previousMicrostructure":
+        // A new Microstructure starts clean, but from the same camera angle.
+        Object.assign(view, grainViewOfNewMicrostructure());
+        return;
+      case "highlightGrain":
+        view.highlightedGrainId = command.grainId;
+        return;
+      case "selectGrain":
+        view.selectedGrainId = command.grainId;
+        return;
+      case "explode":
+        view.explodeAmount = command.amount;
+        return;
+      case "pullOut":
+        view.pullOutOffsetUm = command.offsetUm;
+        return;
+      case "setSlicePlane":
+        view.slicePlane = command.plane;
+        return;
     }
   }
 
@@ -109,6 +178,15 @@ export function createSession(): Session {
       commands.forEach(apply);
       return commands;
     },
+    handleKey(input) {
+      const command = KEY_COMMANDS[input.key];
+      if (command === undefined) {
+        return [];
+      }
+      apply(command);
+      return [command];
+    },
+    run: apply,
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);
       const camera = view.camera;

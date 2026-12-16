@@ -1,10 +1,13 @@
 """The `micrograsp` command line interface."""
 
 import argparse
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
 from micrograsp.convert import convert
+from micrograsp.gallery import GALLERY_FILE, write_gallery
+from micrograsp.info import describe
 
 
 def main() -> None:
@@ -15,25 +18,60 @@ def main() -> None:
     )
     commands = parser.add_subparsers(dest="command")
     convert_parser = commands.add_parser(
-        "convert", help="convert a raw Microstructure file into a Bundle (<name>.bundle beside it)"
+        "convert",
+        help="convert raw Microstructure files into Bundles (<name>.bundle beside each)",
     )
     convert_parser.add_argument(
-        "source", type=Path, help="a DREAM3D 6.x .dream3d file, or a lab HDF5 file with --mapping"
+        "sources",
+        type=Path,
+        nargs="+",
+        metavar="source",
+        help="a DREAM3D 6.x .dream3d file, or a lab HDF5 file with --mapping",
     )
     convert_parser.add_argument(
         "--mapping",
         type=Path,
         help="a mapping file naming the lab HDF5 file's datasets (docs/hdf5-mapping.md)",
     )
+    info_parser = commands.add_parser(
+        "info", help="summarise a raw Microstructure file or a Bundle (grains, size, phases)"
+    )
+    info_parser.add_argument("path", type=Path, help="a raw file, a Bundle folder or a .zip Bundle")
+    info_parser.add_argument(
+        "--mapping", type=Path, help="the mapping file of a lab HDF5 file (docs/hdf5-mapping.md)"
+    )
+    gallery_parser = commands.add_parser(
+        "gallery", help=f"build a Gallery ({GALLERY_FILE}) from a folder of Bundles, in name order"
+    )
+    gallery_parser.add_argument(
+        "folder", type=Path, help="a folder of Bundle folders or .zip files"
+    )
     args = parser.parse_args()
 
     if args.command == "convert":
-        source: Path = args.source
-        bundle_dir = source.with_suffix(".bundle")
+        failed = False
+        for source in args.sources:
+            bundle_dir = source.with_suffix(".bundle")
+            try:
+                scaled_down = convert(source, bundle_dir, mapping=args.mapping)
+            except (OSError, ValueError) as error:
+                # Carry on, so one bad file does not stop a batch; fail at the end.
+                print(f"micrograsp convert: {error}", file=sys.stderr)
+                failed = True
+                continue
+            if scaled_down is not None:
+                print(scaled_down.summary())
+            print(f"Wrote {bundle_dir}")
+        if failed:
+            parser.exit(1)
+    elif args.command == "info":
         try:
-            scaled_down = convert(source, bundle_dir, mapping=args.mapping)
+            print(describe(args.path, mapping=args.mapping))
         except (OSError, ValueError) as error:
-            parser.exit(1, f"micrograsp convert: {error}\n")
-        if scaled_down is not None:
-            print(scaled_down.summary())
-        print(f"Wrote {bundle_dir}")
+            parser.exit(1, f"micrograsp info: {error}\n")
+    elif args.command == "gallery":
+        try:
+            bundles = write_gallery(args.folder)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"micrograsp gallery: {error}\n")
+        print(f"Wrote {args.folder / GALLERY_FILE} with {len(bundles)} Bundles")
