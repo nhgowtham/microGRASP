@@ -18,7 +18,14 @@ def main() -> None:
         "convert", help="convert a raw Microstructure file into a Bundle (<name>.bundle beside it)"
     )
     convert_parser.add_argument(
-        "source", type=Path, help="a DREAM3D 6.x .dream3d or Neper .tesr/.tess file"
+        "source",
+        type=Path,
+        help="a DREAM3D 6.x .dream3d or Neper .tesr/.tess file, or a lab HDF5 file with --mapping",
+    )
+    convert_parser.add_argument(
+        "--mapping",
+        type=Path,
+        help="a mapping file naming the lab HDF5 file's datasets (docs/hdf5-mapping.md)",
     )
     args = parser.parse_args()
 
@@ -26,7 +33,7 @@ def main() -> None:
         source: Path = args.source
         bundle_dir = source.with_suffix(".bundle")
         try:
-            scaled_down = convert(source, bundle_dir)
+            scaled_down = convert(source, bundle_dir, mapping=args.mapping)
         except (OSError, ValueError) as error:
             parser.exit(1, f"micrograsp convert: {error}\n")
         if scaled_down is not None:
