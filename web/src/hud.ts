@@ -5,7 +5,9 @@
  * badge large at top centre, the legend and IPF key top right, the Grain info card bottom
  * right, and the hand overlay over the whole view.
  */
+import type { Bundle, ColourMode, Grain } from "./bundle";
 import type { Hands } from "./hands";
+import { ipfKeyPoint, ipfKeyUrl, type SampleAxis } from "./ipf";
 import { createHandOverlay } from "./overlay";
 import type { Mode } from "./session";
 import { strings } from "./strings";
@@ -16,7 +18,16 @@ export interface Hud {
   showMode(mode: Mode): void;
   /** Replace the hands drawn over the viewer with hands. */
   drawHands(hands: Hands): void;
+  /**
+   * Show the info card of the Grain grainId of bundle, with its IPF key for the sample axis
+   * colourMode colours by (Z when it is not an IPF colouring); no card for no Grain, or one
+   * bundle does not have.
+   */
+  showGrain(bundle: Bundle | null, grainId: number | null, colourMode: ColourMode): void;
 }
+
+/** The sample axis of each IPF colouring; other colourings show the key for Z. */
+const SAMPLE_AXES: Partial<Record<ColourMode, SampleAxis>> = { ipfX: "x", ipfY: "y", ipfZ: "z" };
 
 /** Make the HUD, placing legend (the legend and IPF key) in its corner. */
 export function createHud(legend: HTMLElement): Hud {
@@ -41,6 +52,7 @@ export function createHud(legend: HTMLElement): Hud {
   element.append(overlay.element, badge, legend, grainCard);
 
   let shownMode: Mode | null = null;
+  let shownGrain: { bundle: Bundle | null; grainId: number | null; axis: SampleAxis } | null = null;
   return {
     element,
     showMode(mode) {
@@ -53,5 +65,67 @@ export function createHud(legend: HTMLElement): Hud {
       modeName.textContent = strings.modeNames[mode];
     },
     drawHands: (hands) => overlay.draw(hands),
+    showGrain(bundle, grainId, colourMode) {
+      const axis = SAMPLE_AXES[colourMode] ?? "z";
+      // Called every frame; touch the page only when the card changes.
+      if (shownGrain?.bundle === bundle && shownGrain.grainId === grainId && shownGrain.axis === axis) {
+        return;
+      }
+      shownGrain = { bundle, grainId, axis };
+      const grain = grainId === null ? undefined : bundle?.grains.find(({ id }) => id === grainId);
+      const content = bundle === null || grain === undefined ? [] : cardContent(bundle, grain, axis);
+      grainCard.replaceChildren(...content);
+    },
   };
+}
+
+/** The card of grain: its title, its values from the grain table, and its IPF key. */
+function cardContent(bundle: Bundle, grain: Grain, axis: SampleAxis): HTMLElement[] {
+  const laueGroup = bundle.phases.find(({ id }) => id === grain.phase)?.laueGroup ?? "";
+  const title = document.createElement("h2");
+  title.textContent = strings.grainCardTitle(grain.id);
+  const [phi1, bigPhi, phi2] = grain.eulerBungeDeg.map((angleDeg) => angleDeg.toFixed(1));
+  const rows: [string, string][] = [
+    [strings.grainCardPhase, strings.grainCardPhaseValue(grain.phase, laueGroup)],
+    [strings.grainCardEuler, strings.grainCardEulerValue(phi1 ?? "", bigPhi ?? "", phi2 ?? "")],
+    [strings.grainCardVolume, strings.grainCardVolumeValue(grain.volumeUm3.toFixed(1))],
+    [strings.grainCardDiameter, strings.grainCardDiameterValue(grain.equivalentDiameterUm.toFixed(1))],
+    [strings.grainCardNeighbours, String(grain.neighbours.length)],
+  ];
+  const values = document.createElement("dl");
+  for (const [label, value] of rows) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = value;
+    values.append(term, description);
+  }
+  const key = ipfTriangle(grain, laueGroup, axis);
+  return key === null ? [title, values] : [title, values, key];
+}
+
+/** The IPF key of laueGroup with grain marked where its crystal direction along axis falls. */
+function ipfTriangle(grain: Grain, laueGroup: string, axis: SampleAxis): HTMLElement | null {
+  const url = ipfKeyUrl(laueGroup);
+  const point = ipfKeyPoint(grain.quaternion, laueGroup, axis);
+  if (url === undefined || point === null) {
+    return null;
+  }
+  const figure = document.createElement("figure");
+  figure.className = "ipf-triangle";
+  const frame = document.createElement("div");
+  frame.className = "ipf-frame";
+  const image = document.createElement("img");
+  image.src = url;
+  const caption = strings.grainCardIpfCaption(axis.toUpperCase());
+  image.alt = caption;
+  const marker = document.createElement("span");
+  marker.className = "ipf-marker";
+  marker.style.left = `${(point.xRel * 100).toFixed(2)}%`;
+  marker.style.top = `${(point.yRel * 100).toFixed(2)}%`;
+  frame.append(image, marker);
+  const figcaption = document.createElement("figcaption");
+  figcaption.textContent = caption;
+  figure.append(frame, figcaption);
+  return figure;
 }

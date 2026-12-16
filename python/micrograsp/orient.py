@@ -1,5 +1,6 @@
 """Orientation conventions (conversions into the ADR 0002 quaternion) and IPF colours."""
 
+import json
 import struct
 import sys
 import zlib
@@ -8,6 +9,9 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+
+# The file beside the key images that says where each direction falls on them.
+KEY_GEOMETRY_FILE = "geometry.json"
 
 # The eleven Laue groups by their Hermann-Mauguin symbol, as orix names them.
 LAUE_GROUP_NAMES = ("-1", "2/m", "mmm", "4/m", "4/mmm", "-3", "-3m", "6/m", "6/mmm", "m-3", "m-3m")
@@ -89,23 +93,16 @@ def ipf_key_rgba(laue_group: str, width_px: int) -> npt.NDArray[np.uint8]:
     sector are transparent. H follows from the sector's aspect ratio.
     """
     from orix.plot import DirectionColorKeyTSL
-    from orix.projections import InverseStereographicProjection, StereographicProjection
-    from orix.sampling import sample_S2  # pyright: ignore[reportUnknownVariableType]
-    from orix.vector import Vector3d
+    from orix.projections import InverseStereographicProjection
 
     group = _laue_group(laue_group)
-    sector = group.fundamental_sector
-    # The sector's extent, from directions sampled densely inside it.
-    sampled = sample_S2(0.25)
-    x, y = StereographicProjection().vector2xy(Vector3d(sampled[sampled <= sector]))
-    x_min, x_max, y_min, y_max = float(x.min()), float(x.max()), float(y.min()), float(y.max())
-    unit_per_px = (x_max - x_min) / width_px
-    height_px = round((y_max - y_min) / unit_per_px)
+    x_min, y_max, unit_per_px, height_px = _key_frame(laue_group, width_px)
     # Pixel centres, row 0 at the top.
     columns, rows = np.meshgrid(np.arange(width_px), np.arange(height_px))
     pixel_x = x_min + (columns.ravel() + 0.5) * unit_per_px
     pixel_y = y_max - (rows.ravel() + 0.5) * unit_per_px
     directions = InverseStereographicProjection().xy2vector(pixel_x, pixel_y)
+    sector = group.fundamental_sector
     in_sector = np.asarray(directions <= sector) & (np.hypot(pixel_x, pixel_y) <= 1)
     rgb = DirectionColorKeyTSL(group).direction2color(directions)
     rgba = np.zeros((height_px * width_px, 4), dtype=np.uint8)
@@ -114,12 +111,62 @@ def ipf_key_rgba(laue_group: str, width_px: int) -> npt.NDArray[np.uint8]:
     return rgba.reshape(height_px, width_px, 4)
 
 
+def ipf_key_geometry(laue_group: str, width_px: int) -> dict[str, Any]:
+    """What the web app needs to mark a crystal direction on the key ipf_key_rgba draws.
+
+    Returns the group's symmetry operations as row-major 3x3 matrices acting on crystal
+    directions (improper ones included); the inward normals of its fundamental sector (a unit
+    direction d is inside when d . n > -1e-9 for every normal n); and the image frame: a
+    direction's stereographic (x, y) = (d_x, d_y) / (1 + d_z) sits at column
+    (x - x_min) / unit_per_px and row (y_max - y) / unit_per_px of a width_px x height_px image.
+    """
+    from orix.vector import Vector3d
+
+    group = _laue_group(laue_group)
+    x_min, y_max, unit_per_px, height_px = _key_frame(laue_group, width_px)
+    # Each operation's matrix from its action on the axes, so improper ones come out right.
+    axes = Vector3d(np.eye(3))
+    operations = [np.asarray((operation * axes).data).T for operation in group]
+    return {
+        "operations": [_rounded(matrix.ravel()) for matrix in operations],
+        "sector_normals": [_rounded(normal) for normal in group.fundamental_sector.data],
+        "x_min": x_min,
+        "y_max": y_max,
+        "unit_per_px": unit_per_px,
+        "width_px": width_px,
+        "height_px": height_px,
+    }
+
+
+def _key_frame(laue_group: str, width_px: int) -> tuple[float, float, float, int]:
+    """The frame of a Laue group's key image: x_min, y_max, unit_per_px and height_px."""
+    from orix.projections import StereographicProjection
+    from orix.sampling import sample_S2  # pyright: ignore[reportUnknownVariableType]
+    from orix.vector import Vector3d
+
+    sector = _laue_group(laue_group).fundamental_sector
+    # The sector's extent, from directions sampled densely inside it.
+    sampled = sample_S2(0.25)
+    x, y = StereographicProjection().vector2xy(Vector3d(sampled[sampled <= sector]))
+    x_min, x_max, y_min, y_max = float(x.min()), float(x.max()), float(y.min()), float(y.max())
+    unit_per_px = (x_max - x_min) / width_px
+    return x_min, y_max, unit_per_px, round((y_max - y_min) / unit_per_px)
+
+
+def _rounded(values: npt.NDArray[np.float64]) -> list[float]:
+    """Values rounded to 12 decimals, so -0.0 and 1e-17 noise do not change the file."""
+    return [float(value) + 0.0 for value in np.round(values, 12)]
+
+
 def write_ipf_keys(folder: Path, width_px: int = 200) -> None:
-    """Write the IPF key of every Laue group as `<symbol>.png` (with "/" as "_") into folder."""
+    """Write the IPF key of every Laue group as `<symbol>.png` (with "/" as "_") into folder,
+    and the geometry of all of them (see ipf_key_geometry) as KEY_GEOMETRY_FILE."""
     folder.mkdir(parents=True, exist_ok=True)
     for name in LAUE_GROUP_NAMES:
         png = _png_from_rgba(ipf_key_rgba(name, width_px))
         (folder / f"{name.replace('/', '_')}.png").write_bytes(png)
+    geometry = {name: ipf_key_geometry(name, width_px) for name in LAUE_GROUP_NAMES}
+    (folder / KEY_GEOMETRY_FILE).write_text(json.dumps(geometry, indent=1) + "\n")
 
 
 def _png_from_rgba(rgba: npt.NDArray[np.uint8]) -> bytes:

@@ -258,6 +258,47 @@ describe("the legend", () => {
   });
 });
 
+describe("the Grain info card", () => {
+  it("shows the Grain clicked in Pick Mode, from the Bundle's grain table, and goes on a background click", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    mountApp(root, pageDependencies({ search: "?bundle=talk/cubic.bundle", fetchFile: fixtureFetch }));
+    await expect.poll(() => root.querySelector("[role=status]")?.textContent).toMatch(/dream3d/);
+    // jsdom lays nothing out: give the canvas the size a page would, so the viewer can ray-cast.
+    const canvas = root.querySelector("canvas");
+    if (canvas === null) {
+      throw new Error("no canvas");
+    }
+    Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+    canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 600 });
+    canvas.setPointerCapture = () => undefined;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const clickAt = (xPx: number, yPx: number): void => {
+      canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: xPx, clientY: yPx }));
+      canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: xPx, clientY: yPx }));
+      canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: xPx, clientY: yPx }));
+    };
+    const title = (): string => root.querySelector(".grain-card h2")?.textContent ?? "";
+    const table = JSON.parse(readFileSync(FIXTURE_DIR + "grains.json", "utf8")) as {
+      grains: { id: number; neighbours: number[] }[];
+    };
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "v" }));
+    clickAt(400, 300);
+
+    await expect.poll(title).toMatch(/^Grain \d+$/);
+    const grain = table.grains.find(({ id }) => `Grain ${id}` === title());
+    const neighbourCount = [...root.querySelectorAll(".grain-card dt")].find(
+      (label) => label.textContent === "Neighbours",
+    )?.nextElementSibling?.textContent;
+    expect(neighbourCount).toBe(String(grain?.neighbours.length));
+
+    clickAt(10, 10);
+    await expect.poll(() => root.querySelector(".grain-card")?.innerHTML).toBe("");
+    root.remove();
+  });
+});
+
 /** Drop files onto element the way a browser does, as file entries of the drop's items. */
 function dropFiles(element: HTMLElement, files: File[]): void {
   const drop = new Event("drop", { bubbles: true, cancelable: true });

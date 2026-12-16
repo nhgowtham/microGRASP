@@ -3,10 +3,10 @@
  * interaction logic of its own. All Grains go into one BatchedMesh, so thousands of Grains stay
  * a few draw calls while each keeps its own colour, opacity and transform: Explode moves each
  * Grain out along (Grain centroid − Microstructure centre) × the eased Explode amount, and a
- * Pull-out moves the Selected Grain by the eased offset and fades the rest. It also ray-casts
- * from a point on the view to find the Grain drawn there, for picking. A Slice plane cuts the
- * Grains away on the side its normal points to, and the Cap, a section of the grain-ID volume
- * coloured per Grain, closes them on the plane.
+ * Pull-out moves the Selected Grain by the eased offset and fades the rest. It outlines the
+ * Selected Grain's neighbours, and ray-casts from a point on the view to find the Grain drawn
+ * there, for picking. A Slice plane cuts the Grains away on the side its normal points to, and
+ * the Cap, a section of the grain-ID volume coloured per Grain, closes them on the plane.
  */
 import {
   AmbientLight,
@@ -17,6 +17,10 @@ import {
   DataTexture,
   DirectionalLight,
   DoubleSide,
+  EdgesGeometry,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -82,6 +86,13 @@ const PULLED_OUT_OTHERS_OPACITY = 0.3;
 /** The rest fade fully once the Selected Grain is pulled out this far, in bounding radii. */
 const FULL_FADE_PULL_OUT_REL = 0.1;
 const WHITE = new Color(1, 1, 1);
+/**
+ * A neighbour's outline is the edges of its surface where it folds by more than this: where it
+ * meets the Microstructure's faces and the Grains around it. Lines, not an enlarged shell, since
+ * Grains fill space and a shell would hide inside the Grains around it.
+ */
+const OUTLINE_CREASE_DEG = 40;
+const OUTLINE_COLOUR = 0xffffff;
 
 export function createViewer(renderer: FrameRenderer): Viewer {
   const scene = new Scene();
@@ -102,10 +113,25 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   cursor.visible = false;
   scene.add(cursor);
   const raycaster = new Raycaster();
+  // Outlines of the Selected Grain's neighbours; not ray-cast, so picking sees only the Grains.
+  const outlines = new Group();
+  outlines.name = "neighbour-outlines";
+  scene.add(outlines);
+  const outlineMaterial = new LineBasicMaterial({ color: OUTLINE_COLOUR });
+  let outlinedFor: number | null = null;
+  /** Each Grain's outline edges, made the first time it is outlined; dropped with the Bundle. */
+  const outlineEdges = new Map<number, EdgesGeometry>();
 
   let grains: BatchedMesh | null = null;
   let bundleShown: Bundle | null = null;
-  const grainMaterial = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
+  // Pushed back a little, so the outlines drawn on the Grains' surfaces are not hidden by them.
+  const grainMaterial = new MeshStandardMaterial({
+    roughness: 0.6,
+    metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
   // Grains on the side the Slice plane's normal points to are cut away.
   const clippingPlane = new Plane();
   // Unlit, so the Cap shows the legend's colours exactly, like an EBSD map.
@@ -158,6 +184,28 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       cursor.position.copy(hit.pointUm);
     }
     cursor.scale.setScalar(CURSOR_RADIUS_REL * radiusUm);
+  }
+
+  /** Outline the neighbours of the Grain selected (none for null), skipping Grains with no mesh. */
+  function outlineNeighbours(selected: number | null): void {
+    outlines.clear();
+    outlinedFor = selected;
+    const grain = selected === null ? undefined : bundleShown?.grains.find(({ id }) => id === selected);
+    for (const neighbourId of grain?.neighbours ?? []) {
+      const geometry = bundleShown?.meshes.get(neighbourId);
+      if (geometry === undefined) {
+        continue;
+      }
+      const edges = outlineEdges.get(neighbourId) ?? new EdgesGeometry(geometry, OUTLINE_CREASE_DEG);
+      outlineEdges.set(neighbourId, edges);
+      const outline = new LineSegments(edges, outlineMaterial);
+      outline.name = "neighbour-outline";
+      outline.userData.grainId = neighbourId;
+      // Explode moves a Grain along this; see render.
+      const centroidUm = bundleShown?.grains.find(({ id }) => id === neighbourId)?.centroidUm ?? [0, 0, 0];
+      outline.userData.fromCentreUm = new Vector3().fromArray(centroidUm).sub(centreUm);
+      outlines.add(outline);
+    }
   }
 
   /** Cut the Grains at the view's Slice plane and draw its Cap, or show them whole. */
@@ -252,6 +300,9 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       bundleShown = bundle;
       shownCap = null;
       scene.add(grains);
+      outlineEdges.forEach((edges) => edges.dispose());
+      outlineEdges.clear();
+      outlineNeighbours(null);
     },
 
     render(view, widthPx, heightPx) {
@@ -318,6 +369,15 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         shownMoves = { ...moves, pullOutUm: [...moves.pullOutUm] };
       }
       showSlice(view);
+      // The outlines are cut where the Grains are.
+      outlineMaterial.clippingPlanes = grainMaterial.clippingPlanes;
+      if (view.selectedGrainId !== outlinedFor) {
+        outlineNeighbours(view.selectedGrainId);
+      }
+      // The outlines move with their Grains; a neighbour is never the pulled-out Grain.
+      for (const outline of outlines.children) {
+        outline.position.copy(outline.userData.fromCentreUm as Vector3).multiplyScalar(view.easedExplodeAmount);
+      }
       const { azimuthRad, polarRad, distanceRel } = view.camera;
       const distanceUm = distanceRel * radiusUm;
       camera.position.set(

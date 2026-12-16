@@ -114,6 +114,52 @@ h1 {
   display: none;
 }
 
+.grain-card h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.3rem;
+}
+
+.grain-card dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15rem 0.8rem;
+  margin: 0 0 0.5rem;
+}
+
+.grain-card dt {
+  opacity: 0.75;
+}
+
+.grain-card dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.grain-card figure {
+  margin: 0;
+}
+
+/* The marker is placed in percent of the key image, so the frame is exactly the image's size. */
+.grain-card .ipf-frame {
+  position: relative;
+  width: 8rem;
+}
+
+.grain-card .ipf-frame img {
+  display: block;
+  width: 100%;
+}
+
+.grain-card .ipf-marker {
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+
 .hand-overlay,
 .hand-skeletons,
 .ignored-hand-tags {

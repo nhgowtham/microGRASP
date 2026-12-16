@@ -76,4 +76,17 @@ export const strings = {
   randomLegendNote: "Random colours, only to tell neighbouring Grains apart.",
   ipfKeyCaption: (laueGroup: string) => `IPF key, Laue group ${laueGroup}`,
   colourModeKeyHint: "Press C to change the colouring.",
+  // Grain info card
+  grainCardTitle: (grainId: number) => `Grain ${grainId}`,
+  grainCardPhase: "Phase",
+  grainCardPhaseValue: (phase: number, laueGroup: string) => `${phase} (${laueGroup})`,
+  grainCardEuler: "Euler angles",
+  grainCardEulerValue: (phi1Deg: string, bigPhiDeg: string, phi2Deg: string) =>
+    `${phi1Deg}°, ${bigPhiDeg}°, ${phi2Deg}°`,
+  grainCardVolume: "Volume",
+  grainCardVolumeValue: (volumeUm3: string) => `${volumeUm3} µm³`,
+  grainCardDiameter: "Equivalent diameter",
+  grainCardDiameterValue: (diameterUm: string) => `${diameterUm} µm`,
+  grainCardNeighbours: "Neighbours",
+  grainCardIpfCaption: (sampleAxis: string) => `IPF ${sampleAxis}`,
 } as const;

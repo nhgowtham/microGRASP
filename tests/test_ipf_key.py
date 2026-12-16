@@ -7,7 +7,13 @@ The colours come from the same orix TSL key that colours the Grains, so the corn
 from pathlib import Path
 
 import numpy as np
-from micrograsp.orient import LAUE_GROUP_NAMES, ipf_key_rgba, write_ipf_keys
+from micrograsp.orient import (
+    KEY_GEOMETRY_FILE,
+    LAUE_GROUP_NAMES,
+    ipf_key_geometry,
+    ipf_key_rgba,
+    write_ipf_keys,
+)
 
 WEB_KEYS = Path(__file__).parents[1] / "web" / "src" / "ipf-keys"
 
@@ -40,3 +46,32 @@ def test_web_app_ships_the_current_key_of_every_laue_group(tmp_path: Path) -> No
         assert (WEB_KEYS / file_name).read_bytes() == (tmp_path / file_name).read_bytes(), (
             f"{file_name} is stale: run `uv run python -m micrograsp.orient web/src/ipf-keys`"
         )
+
+
+def test_web_app_ships_the_current_key_geometry(tmp_path: Path) -> None:
+    write_ipf_keys(tmp_path)
+
+    shipped = (WEB_KEYS / KEY_GEOMETRY_FILE).read_text()
+    assert shipped == (tmp_path / KEY_GEOMETRY_FILE).read_text(), (
+        f"{KEY_GEOMETRY_FILE} is stale: run `uv run python -m micrograsp.orient web/src/ipf-keys`"
+    )
+
+
+def test_key_geometry_places_a_direction_where_the_key_image_has_its_colour() -> None:
+    # The web app marks a Grain on the key from this geometry alone, so a direction inside the
+    # sector must land on the pixel the key image colours for that direction.
+    geometry = ipf_key_geometry("m-3m", width_px=200)
+    key = ipf_key_rgba("m-3m", width_px=200)
+    # Inside the m-3m standard triangle: 0 <= y <= x <= z.
+    direction = np.array([2.0, 1.0, 5.0]) / np.sqrt(30)
+
+    x = direction[0] / (1 + direction[2])
+    y = direction[1] / (1 + direction[2])
+    column = int((x - geometry["x_min"]) / geometry["unit_per_px"])
+    row = int((geometry["y_max"] - y) / geometry["unit_per_px"])
+
+    assert geometry["width_px"] == key.shape[1] and geometry["height_px"] == key.shape[0]
+    assert key[row, column, 3] == 255
+    normals = np.array(geometry["sector_normals"])
+    assert np.all(normals @ direction > 0)
+    assert len(geometry["operations"]) == 48

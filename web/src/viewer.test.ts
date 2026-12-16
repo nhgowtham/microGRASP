@@ -9,6 +9,8 @@ import {
   BufferGeometry,
   Color,
   DataTexture,
+  LineBasicMaterial,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -417,5 +419,130 @@ describe("Explode and Pull-out in the viewer", () => {
     viewer.show(await fixtureBundle());
 
     expect(viewer.radiusUm()).toBeCloseTo(Math.hypot(24, 25, 24) / 2, 6);
+  });
+});
+
+describe("neighbour outlines in the viewer", () => {
+  /** The grain IDs outlined in the last frame drawn, in order. */
+  function outlined(frames: { scene: Object3D }[]): number[] {
+    const ids: number[] = [];
+    frames.at(-1)?.scene.traverseVisible((object) => {
+      if (object.name === "neighbour-outline") {
+        ids.push(object.userData.grainId as number);
+      }
+    });
+    return ids.sort((a, b) => a - b);
+  }
+
+  it("outlines the Selected Grain's neighbours and clears them when the selection changes", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([]);
+
+    // Neighbour lists of Grains 1 and 2, as the fixture's grains.json gives them.
+    session.run({ type: "selectGrain", grainId: 1 });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([2, 3, 5, 15, 19, 20]);
+
+    session.run({ type: "selectGrain", grainId: 2 });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([1, 3, 7, 12, 15, 23]);
+
+    session.run({ type: "selectGrain", grainId: null });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([]);
+  });
+
+  it("draws each neighbour's outline along the edges of its surface, cut by the Slice plane", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    session.run({ type: "selectGrain", grainId: 1 });
+    viewer.render(session.view, 800, 600);
+    const outlines = (): LineSegments[] => {
+      const found: LineSegments[] = [];
+      frames.at(-1)?.scene.traverseVisible((object) => {
+        if (object.name === "neighbour-outline" && object instanceof LineSegments) {
+          found.push(object);
+        }
+      });
+      return found;
+    };
+
+    // Lines, which show on the Microstructure's outside where a solid shell would hide inside
+    // the Grains around it; every vertex of them is a vertex of the neighbour's own surface.
+    expect(outlines()).toHaveLength(6);
+    for (const outline of outlines()) {
+      const surface = bundle.meshes.get(outline.userData.grainId as number)?.getAttribute("position");
+      const onSurface = new Set<string>();
+      for (let i = 0; i < (surface?.count ?? 0); i += 1) {
+        onSurface.add([surface?.getX(i), surface?.getY(i), surface?.getZ(i)].join());
+      }
+      const line = outline.geometry.getAttribute("position");
+      expect(line.count).toBeGreaterThan(0);
+      expect(onSurface.has([line.getX(0), line.getY(0), line.getZ(0)].join())).toBe(true);
+    }
+
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0 } });
+    viewer.render(session.view, 800, 600);
+    for (const outline of outlines()) {
+      const material = outline.material as LineBasicMaterial;
+      expect(material.clippingPlanes).toHaveLength(1);
+    }
+  });
+
+  it("moves each outline with its Grain when the Grains explode", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    session.run({ type: "selectGrain", grainId: 1 });
+    session.run({ type: "explode", amount: 0.5 });
+    session.tick(5);
+    viewer.render(session.view, 800, 600);
+
+    // Grain 2, a neighbour of Grain 1, moves along (its centroid − the box centre) × 0.5, and
+    // its outline with it. The centre of the fixture's box is (17, 9.5, 14) (see the first test).
+    let outline: Object3D | undefined;
+    frames.at(-1)?.scene.traverseVisible((object) => {
+      if (object.name === "neighbour-outline" && object.userData.grainId === 2) {
+        outline = object;
+      }
+    });
+    const centroid = bundle.grains.find(({ id }) => id === 2)?.centroidUm ?? [];
+    const centreUm = [17, 9.5, 14];
+    outline?.position
+      .toArray()
+      .forEach((value, axis) =>
+        expect(value).toBeCloseTo(0.5 * ((centroid[axis] ?? NaN) - (centreUm[axis] ?? NaN)), 4),
+      );
+    expect(outline).toBeDefined();
+  });
+
+  it("keeps picking the Grains, not their outlines, and drops the outlines with the Bundle", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    const atCentre = viewer.grainAt({ xRel: 0.5, yRel: 0.5 });
+
+    // Outline the neighbours of the Grain at the centre: some of them lie in front of others.
+    session.run({ type: "selectGrain", grainId: atCentre });
+    viewer.render(session.view, 800, 600);
+    expect(viewer.grainAt({ xRel: 0.5, yRel: 0.5 })).toBe(atCentre);
+
+    viewer.show(bundle);
+    session.run({ type: "selectGrain", grainId: null });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([]);
   });
 });
