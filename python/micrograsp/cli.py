@@ -5,6 +5,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from micrograsp.convert import convert
+from micrograsp.server import DEFAULT_PORT, default_cache_dir, make_server
 
 
 def main() -> None:
@@ -25,6 +26,10 @@ def main() -> None:
         type=Path,
         help="a mapping file naming the lab HDF5 file's datasets (docs/hdf5-mapping.md)",
     )
+    commands.add_parser(
+        "serve",
+        help=f"run the local helper on 127.0.0.1:{DEFAULT_PORT}, so the web app accepts raw files",
+    )
     args = parser.parse_args()
 
     if args.command == "convert":
@@ -37,3 +42,16 @@ def main() -> None:
         if scaled_down is not None:
             print(scaled_down.summary())
         print(f"Wrote {bundle_dir}")
+
+    if args.command == "serve":
+        cache_dir = default_cache_dir()
+        server = make_server(cache_dir, version("micrograsp"))
+        print(f"microGRASP helper on http://127.0.0.1:{DEFAULT_PORT}")
+        print(f"Bundles are cached in {cache_dir}")
+        print("Drop raw files into the web app; press Ctrl+C to stop.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()

@@ -1,4 +1,5 @@
-import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
+import { BUNDLE_FILE_NAMES, BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
+import { loadBundleFromHelper } from "./helper";
 import { createSession } from "./session";
 import { strings } from "./strings";
 import { createViewer, type FrameRenderer } from "./viewer";
@@ -57,7 +58,13 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     if (items !== undefined) {
       // Entries must be taken while the drop event runs; the browser empties the list after.
       const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []);
-      void open(strings.droppedBundle, async () => loadBundleFromFiles(await filesIn(entries)));
+      void open(strings.droppedBundle, async () => {
+        const files = await filesIn(entries);
+        const [only] = files;
+        return only !== undefined && isRawFile(files)
+          ? loadBundleFromHelper(only, dependencies.fetchFile)
+          : loadBundleFromFiles(files);
+      });
     }
   });
 
@@ -86,6 +93,13 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Whether dropped files are one raw Microstructure file, not a Bundle (a .zip or its files). */
+function isRawFile(files: readonly File[]): boolean {
+  const [only] = files;
+  const name = only?.name.toLowerCase() ?? "";
+  return files.length === 1 && !name.endsWith(".zip") && !BUNDLE_FILE_NAMES.includes(name);
 }
 
 /** The files among dropped entries, looking one level into dropped folders (a Bundle folder). */

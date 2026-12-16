@@ -13,4 +13,9 @@ export const strings = {
   webglUnavailable: (reason: string) =>
     `This browser cannot draw 3D graphics (WebGL is not available): ${reason}`,
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
+  helperNotRunning: (fileName: string) =>
+    `${fileName} is a raw file, which the web app cannot read by itself. Run \`micrograsp serve\` ` +
+    `on this computer and drop it again, or convert it to a Bundle with ` +
+    `\`micrograsp convert ${fileName}\` and drop the Bundle folder.`,
+  helperRefused: (fileName: string, reason: string) => `Could not convert ${fileName}: ${reason}`,
 } as const;

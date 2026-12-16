@@ -33,3 +33,11 @@ To view a Microstructure, convert it and open the Bundle in the web app: drop th
 ```sh
 uv run micrograsp convert examples/dream3d/synthetic_cubic_24x20x16.dream3d
 ```
+
+To drop raw files (such as a .dream3d file) straight on the page, run the local helper while the
+web app is open. It converts each dropped file on 127.0.0.1:8737 and caches the Bundle by the
+file's hash and the microGRASP version, so a file opened before appears at once.
+
+```sh
+uv run micrograsp serve
+```
