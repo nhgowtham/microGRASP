@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="node" />
-// The Cap: a section of the fixture Bundle's grain-ID volume, coloured per Grain like an EBSD
-// map. Expected Grain IDs at each voxel are as Python's zstandard and numpy read ids.bin.
+// The Cap: the fixture Bundle's grain-ID volume on a Slice plane, coloured per Grain like an
+// EBSD map. Expected Grain IDs at each voxel are as Python's zstandard and numpy read ids.bin.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -58,7 +58,7 @@ describe("the Cap", () => {
     expect(pixelAt(image, voxelCentreUm(8, 10, 5))).toEqual(grainPixel(23));
   });
 
-  it("shows the section an X plane cuts, and leaves the plane clear outside the Microstructure", () => {
+  it("shows the Grains on an X plane, and leaves the plane clear outside the Microstructure", () => {
     // Through the middle of voxel column x = 12, at 17.5 µm.
     const image = capImage(bundle, { normal: [1, 0, 0], offsetRel: 0.5 / RADIUS_UM }, "ipfZ");
 

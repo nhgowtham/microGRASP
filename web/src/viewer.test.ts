@@ -200,7 +200,7 @@ describe("the viewer", () => {
     expect(clipping).toHaveLength(1);
     expect(clipping[0]?.distanceToPoint(new Vector3(17, 9.5, heightUm - 0.01))).toBeGreaterThan(0);
     expect(clipping[0]?.distanceToPoint(new Vector3(17, 9.5, heightUm + 0.01))).toBeLessThan(0);
-    // The Cap lies on the plane and shows the section of the grain-ID volume there.
+    // The Cap lies on the plane and shows the grain-ID volume there.
     expect(cap?.visible).toBe(true);
     const corners = cap?.geometry.getAttribute("position");
     for (let k = 0; k < (corners?.count ?? 0); k++) {

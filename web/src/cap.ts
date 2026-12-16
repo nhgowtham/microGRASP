@@ -1,6 +1,6 @@
 /**
- * Cap: the solid section of a Microstructure on its Slice plane, coloured per Grain like an
- * EBSD map, sampled from the Bundle's grain-ID volume. Pure logic, with no DOM or three.js; the
+ * Cap: the Microstructure drawn solid on its Slice plane, coloured per Grain like an EBSD map,
+ * sampled from the Bundle's grain-ID volume. Pure logic, with no DOM or three.js; the
  * viewer draws the image on a quad on the plane.
  */
 import type { Bundle, ColourMode } from "./bundle";
