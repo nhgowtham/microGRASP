@@ -7,7 +7,8 @@
  * between the wrists, from wherever it was. A change slower than a dead-zone speed is dropped,
  * so hands held still do not drift the Grains.
  */
-import { beyondDeadZone, imagePoint, type NavigatingHand } from "./navigate";
+import { beyondDeadZone, imagePoint } from "./hand-motion";
+import type { NavigatingHand } from "./navigate";
 import type { Command } from "./session";
 
 /** Spreading the wrists one image height further apart adds this much to the Explode amount. */

@@ -19,7 +19,7 @@ time.
 Keep recordings short (a few seconds): they are test fixtures.
 
 The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json`, `navigate-*.json`,
-`mode-*.json` and `pick-*.json` recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
+`mode-*.json`, `pick-*.json` and `slice-*.json` recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
 
 ```sh
 node tests/fixtures/hands/make-synthetic-poses.ts
@@ -88,3 +88,5 @@ A UTF-8 JSON object:
 | `pick-explode.json` | As `navigate-zoom.json` (two open hands spread apart from 600 to 1100 ms, held, brought back together from 1500 to 2000 ms), replayed in Pick Mode to Explode. | Synthetic, as above. |
 | `pick-pinch-and-drag.json` | As `pick-point-and-pinch.json` to the pinch at 1300 ms; the pinch is then dragged up by a fifth of the image height from 1700 to 2100 ms, held to 2400 ms, and let go into an open palm to 2900 ms. | Synthetic, as above. |
 | `pick-pinch-drag-then-v-sign.json` | As `pick-pinch-and-drag.json`, but the pinch goes straight into a V-sign at 2400 ms. | Synthetic, as above. |
+| `slice-raise-lower.json` | 30 fps, 16:9: an open palm from 100 ms, held still to 600 ms, raised by a fifth of the image height from 600 to 1100 ms, held, lowered by three fifths of it from 1500 to 2500 ms, held to 2900 ms. | Synthetic, as above. |
+| `slice-tilt.json` | 30 fps, 16:9: an open palm from 100 ms, held still to 600 ms, tilted about the wrist clockwise as the presenter sees it on the mirrored screen (anticlockwise in the camera image) by 40° from 600 to 1100 ms, held, by 25° more from 1500 to 1900 ms, held, and by 25° more from 2300 to 2700 ms, held to 3100 ms. | Synthetic, as above. |

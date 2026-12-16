@@ -6,9 +6,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   BatchedMesh,
+  BufferGeometry,
   Color,
+  DataTexture,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   SRGBColorSpace,
   Scene,
   Vector3,
@@ -18,6 +21,7 @@ import {
 } from "three";
 import { describe, expect, it } from "vitest";
 import { loadBundleFromFiles } from "./bundle";
+import { capImage } from "./cap";
 import { createSession } from "./session";
 import { createViewer, type FrameRenderer } from "./viewer";
 
@@ -26,7 +30,7 @@ const FIXTURE_DIR = fileURLToPath(
 );
 
 async function fixtureBundle() {
-  const files = ["grains.json", "scene.glb"].map(
+  const files = ["grains.json", "ids.bin", "scene.glb"].map(
     (name) => new File([readFileSync(FIXTURE_DIR + name)], name),
   );
   return loadBundleFromFiles(files);
@@ -167,6 +171,62 @@ describe("the viewer", () => {
     expect(png.backgroundAlpha).toBe(0);
     // The screen goes back to its own resolution.
     expect(pixelRatio()).toBe(1.5);
+  });
+
+  it("cuts the Grains at the Slice plane and draws the Cap on it", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    const plane = { normal: [0, 0, 1] as [number, number, number], offsetRel: 0.1 };
+    session.run({ type: "setSlicePlane", plane });
+
+    viewer.render(session.view, 800, 600);
+
+    const objects: Object3D[] = [];
+    frames.at(-1)?.scene.traverse((object) => objects.push(object));
+    const batch = objects.find((object): object is BatchedMesh => object instanceof BatchedMesh);
+    const cap = objects.find(
+      (object): object is Mesh<BufferGeometry, MeshBasicMaterial> =>
+        object instanceof Mesh && object.material instanceof MeshBasicMaterial && object.material.map instanceof DataTexture,
+    );
+    // The plane z = 14 + 0.1 × radius µm; the Grains above it are cut away.
+    const radiusUm = Math.hypot(24, 25, 24) / 2;
+    const heightUm = 14 + 0.1 * radiusUm;
+    const clipping = (batch?.material as MeshBasicMaterial | undefined)?.clippingPlanes ?? [];
+    expect(clipping).toHaveLength(1);
+    expect(clipping[0]?.distanceToPoint(new Vector3(17, 9.5, heightUm - 0.01))).toBeGreaterThan(0);
+    expect(clipping[0]?.distanceToPoint(new Vector3(17, 9.5, heightUm + 0.01))).toBeLessThan(0);
+    // The Cap lies on the plane and shows the section of the grain-ID volume there.
+    expect(cap?.visible).toBe(true);
+    const corners = cap?.geometry.getAttribute("position");
+    for (let k = 0; k < (corners?.count ?? 0); k++) {
+      expect(corners?.getZ(k)).toBeCloseTo(heightUm, 4);
+    }
+    expect((cap?.material.map?.image as { data: Uint8Array } | undefined)?.data).toEqual(capImage(bundle, plane, "ipfZ").rgba);
+  });
+
+  it("draws whole Grains and no Cap with no Slice plane", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.1 } });
+    viewer.render(session.view, 800, 600);
+    session.run({ type: "nextMicrostructure" });
+
+    viewer.render(session.view, 800, 600);
+
+    const objects: Object3D[] = [];
+    frames.at(-1)?.scene.traverse((object) => objects.push(object));
+    const batch = objects.find((object): object is BatchedMesh => object instanceof BatchedMesh);
+    expect((batch?.material as MeshBasicMaterial | undefined)?.clippingPlanes ?? []).toEqual([]);
+    const caps = objects.filter(
+      (object) => object instanceof Mesh && object.material instanceof MeshBasicMaterial && object.visible,
+    );
+    expect(caps).toEqual([]);
   });
 });
 

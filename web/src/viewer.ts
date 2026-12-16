@@ -4,18 +4,26 @@
  * a few draw calls while each keeps its own colour, opacity and transform: Explode moves each
  * Grain out along (Grain centroid − Microstructure centre) × the eased Explode amount, and a
  * Pull-out moves the Selected Grain by the eased offset and fades the rest. It also ray-casts
- * from a point on the view to find the Grain drawn there, for picking.
+ * from a point on the view to find the Grain drawn there, for picking. A Slice plane cuts the
+ * Grains away on the side its normal points to, and the Cap, a section of the grain-ID volume
+ * coloured per Grain, closes them on the plane.
  */
 import {
   AmbientLight,
   BatchedMesh,
+  BufferAttribute,
+  BufferGeometry,
   Color,
+  DataTexture,
   DirectionalLight,
+  DoubleSide,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  NearestFilter,
   PerspectiveCamera,
+  Plane,
   Raycaster,
   SRGBColorSpace,
   Scene,
@@ -27,7 +35,8 @@ import {
   type Object3D,
 } from "three";
 import type { Bundle, ColourMode, Grain } from "./bundle";
-import type { ViewPoint, ViewState } from "./session";
+import { capImage } from "./cap";
+import type { SlicePlane, ViewPoint, ViewState } from "./session";
 
 /** The part of a three.js WebGLRenderer the viewer uses; the GPU boundary. */
 export interface FrameRenderer {
@@ -36,7 +45,10 @@ export interface FrameRenderer {
   /** Device pixels per CSS pixel in the drawing buffer. */
   getPixelRatio(): number;
   setPixelRatio(ratio: number): void;
-  /** Opacity of the background where nothing is drawn (0 is transparent). */
+  /**
+   * Opacity of the background where nothing is drawn (0 is transparent). The renderer must also
+   * honour per-material clipping planes (three.js localClippingEnabled), for the Slice plane.
+   */
   setClearAlpha(alpha: number): void;
   render(scene: Object3D, camera: Camera): void;
   /** The frame last drawn, as a PNG; call it before anything else is drawn or resized. */
@@ -92,7 +104,18 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   const raycaster = new Raycaster();
 
   let grains: BatchedMesh | null = null;
-  // The Grain behind each batch instance, in instance order, and the colours they show.
+  let bundleShown: Bundle | null = null;
+  const grainMaterial = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
+  // Grains on the side the Slice plane's normal points to are cut away.
+  const clippingPlane = new Plane();
+  // Unlit, so the Cap shows the legend's colours exactly, like an EBSD map.
+  const capMaterial = new MeshBasicMaterial({ side: DoubleSide, transparent: true, toneMapped: false });
+  const cap = new Mesh(new BufferGeometry(), capMaterial);
+  cap.visible = false;
+  scene.add(cap);
+  // What the Cap shows now, to redraw it only when the plane or colour mode changes.
+  let shownCap: { plane: SlicePlane; colourMode: ColourMode } | null = null;
+    // The Grain behind each batch instance, in instance order, and the colours they show.
   let instanceGrains: Grain[] = [];
   let shownColours: {
     colourMode: ColourMode;
@@ -137,6 +160,57 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     cursor.scale.setScalar(CURSOR_RADIUS_REL * radiusUm);
   }
 
+  /** Cut the Grains at the view's Slice plane and draw its Cap, or show them whole. */
+  function showSlice(view: ViewState): void {
+    const plane = view.slicePlane;
+    if (plane === null || bundleShown === null) {
+      grainMaterial.clippingPlanes = [];
+      cap.visible = false;
+      shownCap = null;
+      return;
+    }
+    // Kept: points p with dot(normal, p - centre) <= offsetRel × radius.
+    const normal = new Vector3(...plane.normal).normalize();
+    clippingPlane.set(normal.clone().negate(), normal.dot(centreUm) + plane.offsetRel * radiusUm);
+    grainMaterial.clippingPlanes = [clippingPlane];
+    cap.visible = true;
+    if (
+      shownCap !== null &&
+      shownCap.colourMode === view.colourMode &&
+      shownCap.plane.offsetRel === plane.offsetRel &&
+      shownCap.plane.normal.every((value, axis) => value === plane.normal[axis])
+    ) {
+      return;
+    }
+    const image = capImage(bundleShown, plane, view.colourMode);
+    const corner = new Vector3(...image.cornerUm);
+    const across = new Vector3(...image.uStepUm).multiplyScalar(image.widthPx);
+    const down = new Vector3(...image.vStepUm).multiplyScalar(image.heightPx);
+    const corners = [
+      corner,
+      corner.clone().add(across),
+      corner.clone().add(across).add(down),
+      corner.clone().add(down),
+    ];
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(corners.flatMap((c) => c.toArray())), 3));
+    // Row 0 of the image is at the corner, as a DataTexture's first row is at v = 0.
+    geometry.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    cap.geometry.dispose();
+    cap.geometry = geometry;
+    capMaterial.map?.dispose();
+    const texture = new DataTexture(image.rgba, image.widthPx, image.heightPx);
+    texture.colorSpace = SRGBColorSpace;
+    // Sharp Grain boundaries, as in an EBSD map.
+    texture.magFilter = NearestFilter;
+    texture.minFilter = NearestFilter;
+    texture.needsUpdate = true;
+    capMaterial.map = texture;
+    capMaterial.needsUpdate = true;
+    shownCap = { plane, colourMode: view.colourMode };
+  }
+
   const viewer: Viewer = {
     show(bundle) {
       if (grains !== null) {
@@ -167,7 +241,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         geometries.length,
         vertexCount,
         indexCount,
-        new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 }),
+        grainMaterial,
       );
       for (const { geometry } of geometries) {
         grains.addInstance(grains.addGeometry(geometry));
@@ -175,6 +249,8 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       instanceGrains = geometries.map(({ grain }) => grain);
       shownColours = null;
       shownMoves = null;
+      bundleShown = bundle;
+      shownCap = null;
       scene.add(grains);
     },
 
@@ -212,11 +288,10 @@ export function createViewer(renderer: FrameRenderer): Viewer {
           const opacity = grain.id === colours.selected ? 1 : colours.othersOpacity;
           grains?.setColorAt(instance, new Vector4(colour.r, colour.g, colour.b, opacity));
         });
-        const material = grains.material as MeshStandardMaterial;
         const transparent = colours.othersOpacity < 1;
-        if (material.transparent !== transparent) {
-          material.transparent = transparent;
-          material.needsUpdate = true;
+        if (grainMaterial.transparent !== transparent) {
+          grainMaterial.transparent = transparent;
+          grainMaterial.needsUpdate = true;
         }
         shownColours = colours;
       }
@@ -242,6 +317,7 @@ export function createViewer(renderer: FrameRenderer): Viewer {
         });
         shownMoves = { ...moves, pullOutUm: [...moves.pullOutUm] };
       }
+      showSlice(view);
       const { azimuthRad, polarRad, distanceRel } = view.camera;
       const distanceUm = distanceRel * radiusUm;
       camera.position.set(
