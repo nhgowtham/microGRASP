@@ -1,0 +1,173 @@
+/**
+ * Bundle loader: opens a Bundle (a folder or a .zip holding grains.json, ids.bin and scene.glb,
+ * as `micrograsp convert` writes it) from a URL or from dropped files.
+ */
+import { unzipSync } from "fflate";
+import { Mesh, type BufferGeometry } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { strings } from "./strings";
+
+/** The newest Bundle format this viewer understands (grains.json metadata.bundle_format_version). */
+export const BUNDLE_FORMAT_VERSION = 1;
+
+export type ColourMode = "ipfX" | "ipfY" | "ipfZ" | "phase" | "random";
+/** sRGB components in [0, 1]. */
+export type Rgb = [number, number, number];
+
+export interface Grain {
+  id: number;
+  phase: number;
+  /** Unit quaternion (w, x, y, z), passive, sample to crystal (ADR 0002). */
+  quaternion: [number, number, number, number];
+  eulerBungeDeg: [number, number, number];
+  volumeUm3: number;
+  equivalentDiameterUm: number;
+  centroidUm: [number, number, number];
+  neighbours: number[];
+  onSurface: boolean;
+  colours: Record<ColourMode, Rgb>;
+}
+
+export interface Bundle {
+  sourceFile: string;
+  /** Voxel size along x, y, z in µm. */
+  spacingUm: [number, number, number];
+  /** Position of the corner of voxel (0, 0, 0) in µm. */
+  originUm: [number, number, number];
+  /** Number of voxels along z, y, x. */
+  shapeZyx: [number, number, number];
+  grains: Grain[];
+  /** One surface per Grain, keyed by grain ID; positions in µm in the sample frame. */
+  meshes: Map<number, BufferGeometry>;
+}
+
+/** An error whose message is meant for the user. */
+export class BundleError extends Error {}
+
+const GRAIN_TABLE = "grains.json";
+const SCENE = "scene.glb";
+
+/** Open the Bundle at url: a Bundle folder, or a .zip holding one. */
+export async function loadBundleFromUrl(url: string, fetchFile: typeof fetch = fetch): Promise<Bundle> {
+  const get = async (fileUrl: string): Promise<Uint8Array> => {
+    const response = await fetchFile(fileUrl);
+    if (!response.ok) {
+      throw new BundleError(strings.bundleFetchFailed(fileUrl, response.status));
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  if (url.toLowerCase().endsWith(".zip")) {
+    return parseBundle(filesInZip(await get(url)));
+  }
+  const folder = url.endsWith("/") ? url : `${url}/`;
+  const [grainTable, scene] = await Promise.all([get(folder + GRAIN_TABLE), get(folder + SCENE)]);
+  return parseBundle(new Map([[GRAIN_TABLE, grainTable], [SCENE, scene]]));
+}
+
+/** Open a Bundle from dropped files: the files of a Bundle folder, or one .zip holding them. */
+export async function loadBundleFromFiles(files: readonly File[]): Promise<Bundle> {
+  const [only] = files;
+  if (files.length === 1 && only?.name.toLowerCase().endsWith(".zip")) {
+    return parseBundle(filesInZip(new Uint8Array(await only.arrayBuffer())));
+  }
+  const entries = await Promise.all(
+    files.map(async (file) => [baseName(file.name), new Uint8Array(await file.arrayBuffer())] as const),
+  );
+  return parseBundle(new Map(entries));
+}
+
+/** The files of a zipped Bundle by base name, whether at the top of the zip or inside one folder. */
+function filesInZip(zipped: Uint8Array): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>();
+  for (const [path, bytes] of Object.entries(unzipSync(zipped))) {
+    if (!path.endsWith("/")) {
+      files.set(baseName(path), bytes);
+    }
+  }
+  return files;
+}
+
+function baseName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+interface GrainTableJson {
+  metadata: {
+    bundle_format_version: number;
+    source_file: string;
+    spacing_um: [number, number, number];
+    origin_um: [number, number, number];
+    id_volume: { shape_zyx: [number, number, number] };
+  };
+  grains: {
+    id: number;
+    phase: number;
+    quaternion: [number, number, number, number];
+    euler_bunge_deg: [number, number, number];
+    volume_um3: number;
+    equivalent_diameter_um: number;
+    centroid_um: [number, number, number];
+    neighbours: number[];
+    on_surface: boolean;
+    colours: Record<"ipf_x" | "ipf_y" | "ipf_z" | "phase" | "random", Rgb>;
+  }[];
+}
+
+async function parseBundle(files: Map<string, Uint8Array>): Promise<Bundle> {
+  const table = JSON.parse(new TextDecoder().decode(requireFile(files, GRAIN_TABLE))) as GrainTableJson;
+  const formatVersion = table.metadata.bundle_format_version;
+  // Checked before anything else is read: a newer Bundle may have changed any other file.
+  if (formatVersion > BUNDLE_FORMAT_VERSION) {
+    throw new BundleError(strings.bundleTooNew(formatVersion, BUNDLE_FORMAT_VERSION));
+  }
+  const meshes = await parseScene(requireFile(files, SCENE));
+  return {
+    sourceFile: table.metadata.source_file,
+    spacingUm: table.metadata.spacing_um,
+    originUm: table.metadata.origin_um,
+    shapeZyx: table.metadata.id_volume.shape_zyx,
+    grains: table.grains.map((grain) => ({
+      id: grain.id,
+      phase: grain.phase,
+      quaternion: grain.quaternion,
+      eulerBungeDeg: grain.euler_bunge_deg,
+      volumeUm3: grain.volume_um3,
+      equivalentDiameterUm: grain.equivalent_diameter_um,
+      centroidUm: grain.centroid_um,
+      neighbours: grain.neighbours,
+      onSurface: grain.on_surface,
+      colours: {
+        ipfX: grain.colours.ipf_x,
+        ipfY: grain.colours.ipf_y,
+        ipfZ: grain.colours.ipf_z,
+        phase: grain.colours.phase,
+        random: grain.colours.random,
+      },
+    })),
+    meshes,
+  };
+}
+
+function requireFile(files: Map<string, Uint8Array>, name: string): Uint8Array {
+  const bytes = files.get(name);
+  if (bytes === undefined) {
+    throw new BundleError(strings.bundleFileMissing(name));
+  }
+  return bytes;
+}
+
+/** Decode the meshopt-compressed scene.glb into one geometry per Grain, keyed by grain ID. */
+async function parseScene(glb: Uint8Array): Promise<Map<number, BufferGeometry>> {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const buffer = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer;
+  const gltf = await loader.parseAsync(buffer, "");
+  const meshes = new Map<number, BufferGeometry>();
+  gltf.scene.traverse((object) => {
+    const grainId: unknown = object.userData.grain_id;
+    if (object instanceof Mesh && typeof grainId === "number") {
+      meshes.set(grainId, object.geometry as BufferGeometry);
+    }
+  });
+  return meshes;
+}

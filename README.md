@@ -24,3 +24,10 @@ pnpm install
 pnpm dev
 pnpm lint && pnpm test && pnpm build
 ```
+
+To view a Microstructure, convert it and open the Bundle in the web app: drop the Bundle folder
+(or a .zip of it) on the page, or link to one with `?bundle=<url>`. Drag to orbit, scroll to zoom.
+
+```sh
+uv run micrograsp convert examples/dream3d/synthetic_cubic_24x20x16.dream3d
+```
