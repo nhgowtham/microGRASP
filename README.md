@@ -14,6 +14,8 @@ uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
 
+Convert a raw file into a Bundle with `uv run micrograsp convert <file>`. Lab HDF5 voxel maps (nf-HEDM, DCT, ...) need a mapping file naming their datasets: `micrograsp convert scan.h5 --mapping lab.mapping.toml`; see `docs/hdf5-mapping.md`.
+
 ## Web app
 
 The viewer lives in `web/` (pnpm, Vite, TypeScript strict, vitest).

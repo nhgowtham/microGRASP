@@ -1,0 +1,8 @@
+# microGRASP mapping file for synthetic_lab_10x8x6.h5. Format: docs/hdf5-mapping.md.
+grain_ids = "/scan/reconstruction/grain_id"
+orientations = "/scan/grains/orientation"
+orientation_convention = "quaternion_p+1"
+phases = "/scan/grains/phase"
+spacing_um = [0.5, 1.5, 2.0]
+origin_um = [10.0, 0.0, -4.0]
+laue_groups = { 1 = "m-3m", 2 = "6/mmm" }
