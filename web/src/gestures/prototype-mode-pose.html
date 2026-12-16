@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE (throwaway, ticket #12). Not production code. Lives only on branch prototype/mode-pose. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: microGRASP Mode and Pose state machine</title>
+<style>
+  :root { --accent: #2563eb; --muted: #6b7280; --line: #e5e7eb; --bg: #fafafa; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; background: var(--bg); color: #111827; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 10px; }
+  .question { background: #fff; border-left: 4px solid var(--accent); padding: 12px 16px; margin: 12px 0 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .mode { font-size: 34px; font-weight: 700; color: var(--accent); }
+  table.state { width: 100%; border-collapse: collapse; }
+  table.state td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.state td:first-child { color: var(--muted); width: 45%; }
+  tr.changed td { background: #fef9c3; }
+  button { font: inherit; padding: 6px 10px; margin: 0 6px 6px 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.next { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  .row { margin-bottom: 8px; }
+  .row > span.lbl { display: inline-block; width: 120px; color: var(--muted); }
+  .fired { font-weight: 600; }
+  .note { color: var(--muted); }
+  #log { max-height: 260px; overflow: auto; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  ol.steps { padding-left: 20px; } ol.steps li { margin: 4px 0; }
+  ol.steps li.done { color: var(--muted); text-decoration: line-through; }
+  .consts { font: 13px ui-monospace, monospace; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>PROTOTYPE: Mode and Pose state machine</h1>
+  <div class="question">
+    <strong>Question:</strong> Do these rules for Poses and Modes feel right for a live talk?
+    A Pose counts only after it is held for a short dwell. A brief flicker does not end a held Pose.
+    A V-sign cycles Navigate, Pick and Slice, then a cooldown starts. A held fist freezes the view, and a double fist resets the camera.
+    Switching Mode keeps the view. Swiping to another Microstructure resets everything except the camera.
+    A V-sign made in the middle of a pinch-drag has one fixed outcome.
+    Use the buttons, then say where it surprised you.
+    <div class="consts" id="consts"></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Current state</h2>
+      <div class="mode" id="modeBadge"></div>
+      <table class="state" id="stateTable"></table>
+      <p><span class="fired" id="fired"></span><br><span class="note" id="notes"></span></p>
+    </section>
+
+    <section class="card">
+      <h2>Free play</h2>
+      <div class="row"><span class="lbl">Hold a Pose</span><span id="poseButtons"></span></div>
+      <div class="row"><span class="lbl">Flick a Pose</span><span id="flickButtons"></span>
+        <div class="note">A flick shows the Pose for 60 ms, then goes back to the previous hand shape.</div></div>
+      <div class="row"><span class="lbl">Time</span>
+        <button data-wait="50">Wait 50 ms</button><button data-wait="200">Wait 200 ms</button><button data-wait="1000">Wait 1 s</button></div>
+      <div class="row"><span class="lbl">Hand movement</span>
+        <button data-move="right">Move hand right</button><button data-move="up">Move hand up</button><button data-move="down">Move hand down</button>
+        <button data-input="twist">Twist / tilt wrist</button></div>
+      <div class="row"><span class="lbl">Two hands</span>
+        <button data-two="apart">Pull apart</button><button data-two="together">Push together</button></div>
+      <div class="row"><span class="lbl">Swipe</span>
+        <button data-swipe="-1">Swipe left</button><button data-swipe="1">Swipe right</button></div>
+      <div class="row"><span class="lbl">V-sign mid-pinch</span>
+        <select id="policy">
+          <option value="rollback">Undo that drag's Pull-out, then switch Mode</option>
+          <option value="keep">Keep the Pull-out, then switch Mode</option>
+        </select></div>
+      <div class="row"><button id="reset">Start over</button></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:20px">
+    <h2>Guided scenarios</h2>
+    <div class="tabs" id="tabs"></div>
+    <p id="scenarioText"></p>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section class="card" style="margin-top:20px">
+    <h2>Command log</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<!-- ===== Pure logic module: no DOM. This is the part that would be lifted into the Session. ===== -->
+<script>
+const ModePose = (() => {
+  // Timing constants (guesses to validate).
+  const ENTER_DWELL_MS = 150;        // a new Pose must be seen this long before it counts
+  const RELEASE_DWELL_MS = 100;      // hysteresis: a held Pose must be missing this long before it ends
+  const MODE_COOLDOWN_MS = 400;      // after a Mode switch, all Commands except freeze are ignored
+  const DOUBLE_FIST_WINDOW_MS = 700; // second fist starting within this time of the first resets the camera
+
+  const MODES = ['Navigate', 'Pick', 'Slice'];
+  const POSES = ['fist', 'open palm', 'point', 'pinch', 'V-sign', 'thumbs up'];
+  const NONE = 'none';               // no hand, or no recognised Pose
+  const GRAINS_UNDER_CURSOR = [42, 108, null, 17]; // stand-in for ray-cast picking
+  const GALLERY_SIZE = 3;
+  const PLANE_NORMALS = ['Z', 'X', 'Y'];
+  const ISO_CAMERA = { yawDeg: 45, pitchDeg: 35, zoom: 1 };
+
+  function emptyView(camera) {
+    return {
+      camera: { ...camera },
+      highlightedGrain: null,
+      selectedGrain: null,
+      explode: 0,          // 0..1
+      pullOutUm: 0,        // offset of the Selected Grain
+      slicePlane: { normal: 'Z', offsetUm: 0 },
+    };
+  }
+
+  function initialState(policy = 'rollback') {
+    return {
+      nowMs: 0,
+      policy,                                   // V-sign mid-pinch: 'rollback' | 'keep'
+      mode: 'Navigate',
+      cooldownUntilMs: 0,
+      raw: { pose: NONE, sinceMs: 0 },          // what the classifier sees right now
+      held: { pose: NONE, sinceMs: 0 },         // the Pose that counts (after dwell and hysteresis)
+      frozen: false,
+      lastFistAtMs: -Infinity,
+      pinchDrag: null,                          // { startPullOutUm } while a live pinch-drag is going
+      microstructure: 0,
+      gridCursor: 0,
+      view: emptyView(ISO_CAMERA),
+      fired: [],                                // Commands fired by the last input
+      notes: [],                                // why things did not fire
+    };
+  }
+
+  const inCooldown = (s, t) => t < s.cooldownUntilMs;
+
+  function fire(s, atMs, command, detail = '') { s.fired.push({ atMs, command, detail }); }
+  function note(s, text) { s.notes.push(text); }
+
+  function endHeldPose(s, t) {
+    const pose = s.held.pose;
+    s.held = { pose: NONE, sinceMs: t };
+    if (pose === 'fist') { s.frozen = false; fire(s, t, 'unfreeze'); }
+    if (pose === 'pinch' && s.pinchDrag) {
+      const slippedIntoV = s.raw.pose === 'V-sign';
+      if (slippedIntoV && s.policy === 'rollback' && s.view.pullOutUm !== s.pinchDrag.startPullOutUm) {
+        s.view.pullOutUm = s.pinchDrag.startPullOutUm;
+        fire(s, t, 'undo Pull-out drag', 'pinch went straight into a V-sign');
+      } else {
+        fire(s, t, 'end Pull-out drag', `Pull-out stays at ${s.view.pullOutUm} µm`);
+      }
+      s.pinchDrag = null;
+    }
+  }
+
+  function startHeldPose(s, pose, t) {
+    s.held = { pose, sinceMs: t };
+    if (pose === 'fist') {
+      s.frozen = true;
+      fire(s, t, 'freeze');
+      if (t - s.lastFistAtMs <= DOUBLE_FIST_WINDOW_MS) {
+        s.view.camera = { ...ISO_CAMERA };
+        fire(s, t, 'reset camera to isometric', 'double fist');
+        s.lastFistAtMs = -Infinity;
+      } else {
+        s.lastFistAtMs = t;
+      }
+      return;
+    }
+    if (inCooldown(s, t)) { note(s, `${pose} ignored: Mode cooldown`); return; }
+    if (pose === 'V-sign') {
+      s.mode = MODES[(MODES.indexOf(s.mode) + 1) % MODES.length];
+      s.cooldownUntilMs = t + MODE_COOLDOWN_MS;
+      fire(s, t, `switch Mode to ${s.mode}`);
+    } else if (pose === 'thumbs up') {
+      fire(s, t, 'save snapshot');
+    } else if (pose === 'pinch' && s.mode === 'Pick') {
+      if (s.view.selectedGrain !== s.view.highlightedGrain) s.view.pullOutUm = 0;
+      s.view.selectedGrain = s.view.highlightedGrain;
+      fire(s, t, 'select Grain', s.view.selectedGrain === null ? 'nothing highlighted: selection cleared' : `Grain ${s.view.selectedGrain}`);
+      if (s.view.selectedGrain !== null) s.pinchDrag = { startPullOutUm: s.view.pullOutUm };
+    }
+  }
+
+  // Move time forward to t, applying any dwell or release that completes on the way.
+  function advanceTo(s, t) {
+    if (s.raw.pose !== s.held.pose && s.held.pose !== NONE) {
+      const releaseAt = s.raw.sinceMs + RELEASE_DWELL_MS;
+      if (t >= releaseAt) endHeldPose(s, releaseAt);
+    }
+    if (s.held.pose === NONE && s.raw.pose !== NONE) {
+      const enterAt = s.raw.sinceMs + ENTER_DWELL_MS;
+      if (t >= enterAt) startHeldPose(s, s.raw.pose, enterAt);
+    }
+    s.nowMs = t;
+  }
+
+  // Returns true if hand movement may drive Commands now; notes why not otherwise.
+  function canMove(s) {
+    if (s.frozen) { note(s, 'ignored: view is frozen (fist)'); return false; }
+    if (inCooldown(s, s.nowMs)) { note(s, 'ignored: Mode cooldown'); return false; }
+    return true;
+  }
+
+  function handleMove(s, dir) {
+    if (!canMove(s)) return;
+    const p = s.held.pose, v = s.view, t = s.nowMs;
+    if (s.mode === 'Navigate' && p === 'open palm') {
+      if (dir === 'right') v.camera.yawDeg += 15; else v.camera.pitchDeg += dir === 'up' ? 10 : -10;
+      fire(s, t, 'orbit', `yaw ${v.camera.yawDeg}°, pitch ${v.camera.pitchDeg}°`);
+    } else if (s.mode === 'Pick' && p === 'point') {
+      s.gridCursor = (s.gridCursor + 1) % GRAINS_UNDER_CURSOR.length;
+      v.highlightedGrain = GRAINS_UNDER_CURSOR[s.gridCursor];
+      fire(s, t, 'highlight Grain', v.highlightedGrain === null ? 'cursor over empty space' : `Grain ${v.highlightedGrain}`);
+    } else if (s.mode === 'Pick' && p === 'pinch' && s.pinchDrag) {
+      v.pullOutUm += 10;
+      fire(s, t, 'Pull-out', `Grain ${v.selectedGrain} at ${v.pullOutUm} µm`);
+    } else if (s.mode === 'Slice' && p === 'open palm' && dir !== 'right') {
+      v.slicePlane.offsetUm += dir === 'up' ? 10 : -10;
+      fire(s, t, 'move Slice plane', `${v.slicePlane.offsetUm} µm along ${v.slicePlane.normal}`);
+    } else {
+      note(s, `no Command for "${p}" moving ${dir} in ${s.mode}`);
+    }
+  }
+
+  function handleTwist(s) {
+    if (!canMove(s)) return;
+    const p = s.held.pose, v = s.view, t = s.nowMs;
+    if (s.mode === 'Navigate' && p === 'open palm') {
+      v.camera.yawDeg += 30; fire(s, t, 'spin', `yaw ${v.camera.yawDeg}°`);
+    } else if (s.mode === 'Slice' && p === 'open palm') {
+      v.slicePlane.normal = PLANE_NORMALS[(PLANE_NORMALS.indexOf(v.slicePlane.normal) + 1) % 3];
+      fire(s, t, 'tilt Slice plane', `snapped to ${v.slicePlane.normal}`);
+    } else note(s, `no Command for "${p}" twisting in ${s.mode}`);
+  }
+
+  function handleTwoHands(s, apart) {
+    if (!canMove(s)) return;
+    const v = s.view, t = s.nowMs;
+    if (s.mode === 'Navigate') {
+      v.camera.zoom = +(v.camera.zoom * (apart ? 1.25 : 0.8)).toFixed(3);
+      fire(s, t, apart ? 'zoom in' : 'zoom out', `zoom ${v.camera.zoom}`);
+    } else if (s.mode === 'Pick') {
+      v.explode = Math.min(1, Math.max(0, v.explode + (apart ? 0.25 : -0.25)));
+      fire(s, t, apart ? 'Explode' : 'reassemble', `Explode ${v.explode}`);
+    } else note(s, `no two-hand Command in ${s.mode}`);
+  }
+
+  function handleSwipe(s, dir) {
+    if (!canMove(s)) return;
+    if (s.mode !== 'Navigate') { note(s, `swipe ignored: only Navigate changes Microstructure`); return; }
+    s.microstructure = (s.microstructure + dir + GALLERY_SIZE) % GALLERY_SIZE;
+    s.view = emptyView(s.view.camera);   // reset rule: everything except the camera
+    s.pinchDrag = null;
+    s.gridCursor = 0;
+    fire(s, s.nowMs, dir > 0 ? 'next Microstructure' : 'previous Microstructure', `now #${s.microstructure + 1}; view reset, camera kept`);
+  }
+
+  // input: { atMs, kind: 'pose'|'tick'|'move'|'twist'|'twoHands'|'swipe', pose?, dir?, apart? }
+  function step(prev, input) {
+    const s = structuredClone(prev);
+    s.fired = []; s.notes = [];
+    advanceTo(s, input.atMs);
+    switch (input.kind) {
+      case 'pose':
+        if (input.pose !== s.raw.pose) s.raw = { pose: input.pose, sinceMs: input.atMs };
+        advanceTo(s, input.atMs);
+        break;
+      case 'tick': break;
+      case 'move': handleMove(s, input.dir); break;
+      case 'twist': handleTwist(s); break;
+      case 'twoHands': handleTwoHands(s, input.apart); break;
+      case 'swipe': handleSwipe(s, input.dir); break;
+    }
+    return s;
+  }
+
+  return { initialState, step, MODES, POSES, NONE,
+    constants: { ENTER_DWELL_MS, RELEASE_DWELL_MS, MODE_COOLDOWN_MS, DOUBLE_FIST_WINDOW_MS } };
+})();
+if (typeof module !== 'undefined') module.exports = ModePose;
+</script>
+
+<!-- ===== Page shell (throwaway) ===== -->
+<script>
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  const C = ModePose.constants;
+  $('consts').textContent =
+    `Dwell ${C.ENTER_DWELL_MS} ms · release (hysteresis) ${C.RELEASE_DWELL_MS} ms · Mode cooldown ${C.MODE_COOLDOWN_MS} ms · double fist window ${C.DOUBLE_FIST_WINDOW_MS} ms`;
+
+  let state, log, prevRows = {};
+  const FLICK_MS = 60, HOLD_MS = 200;
+
+  function reset() { state = ModePose.initialState($('policy').value); log = []; prevRows = {}; render(); }
+
+  function send(input) {
+    state = ModePose.step(state, { atMs: state.nowMs, ...input });
+    for (const f of state.fired) log.push(`${String(f.atMs).padStart(6)} ms  ${f.command}${f.detail ? ' (' + f.detail + ')' : ''}`);
+    for (const n of state.notes) log.push(`${String(state.nowMs).padStart(6)} ms  · ${n}`);
+  }
+  function wait(ms) { send({ kind: 'tick', atMs: state.nowMs + ms }); }
+  const actions = {
+    hold: (pose) => { send({ kind: 'pose', pose }); wait(HOLD_MS); },
+    flick: (pose) => { const back = state.raw.pose; send({ kind: 'pose', pose }); wait(FLICK_MS); send({ kind: 'pose', pose: back }); },
+    wait: (ms) => wait(ms),
+    move: (dir) => send({ kind: 'move', dir }),
+    twist: () => send({ kind: 'twist' }),
+    two: (apart) => send({ kind: 'twoHands', apart }),
+    swipe: (dir) => send({ kind: 'swipe', dir }),
+  };
+  function act(fn, arg) { const before = collectFired(); actions[fn](arg); render(before); }
+  function collectFired() { return log.length; }
+
+  function render(logStart = log.length) {
+    const s = state, v = s.view, t = s.nowMs;
+    $('modeBadge').textContent = s.mode + (s.frozen ? '  ·  FROZEN' : '');
+    const cooldownLeft = Math.max(0, s.cooldownUntilMs - t);
+    const rows = {
+      'Clock': `${t} ms`,
+      'Hand shape seen now': `${s.raw.pose} (for ${t - s.raw.sinceMs} ms)`,
+      'Pose that counts': s.held.pose === ModePose.NONE ? 'none' : `${s.held.pose} (held ${t - s.held.sinceMs} ms)`,
+      'Mode cooldown left': cooldownLeft ? `${cooldownLeft} ms` : 'none',
+      'View frozen': s.frozen ? 'yes' : 'no',
+      'Microstructure': `#${s.microstructure + 1} of 3`,
+      'Camera': `yaw ${v.camera.yawDeg}°, pitch ${v.camera.pitchDeg}°, zoom ${v.camera.zoom}`,
+      'Highlighted Grain': v.highlightedGrain ?? 'none',
+      'Selected Grain': v.selectedGrain ?? 'none',
+      'Pull-out': `${v.pullOutUm} µm${s.pinchDrag ? ' (dragging)' : ''}`,
+      'Explode': v.explode,
+      'Slice plane': `normal ${v.slicePlane.normal}, offset ${v.slicePlane.offsetUm} µm`,
+    };
+    $('stateTable').innerHTML = Object.entries(rows).map(([k, val]) =>
+      `<tr class="${prevRows[k] !== undefined && prevRows[k] !== String(val) && !['Clock'].includes(k) ? 'changed' : ''}"><td>${k}</td><td>${val}</td></tr>`).join('');
+    prevRows = Object.fromEntries(Object.entries(rows).map(([k, val]) => [k, String(val)]));
+    const fresh = log.slice(logStart);
+    const fired = fresh.filter((l) => !l.includes('·'));
+    $('fired').textContent = fired.length ? 'Fired: ' + fired.map((l) => l.trim().replace(/^\d+ ms\s+/, '')).join('; ') : 'No Command fired.';
+    $('notes').textContent = fresh.filter((l) => l.includes('·')).map((l) => l.split('· ')[1]).join('; ');
+    $('log').textContent = log.slice().reverse().join('\n');
+  }
+
+  // Free-play buttons
+  for (const p of ModePose.POSES.concat([ModePose.NONE])) {
+    const label = p === ModePose.NONE ? 'no Pose / hand lost' : p;
+    const b = document.createElement('button'); b.textContent = label; b.onclick = () => act('hold', p); $('poseButtons').append(b);
+    if (p !== ModePose.NONE) { const f = document.createElement('button'); f.textContent = label; f.onclick = () => act('flick', p); $('flickButtons').append(f); }
+  }
+  document.querySelectorAll('[data-wait]').forEach((b) => b.onclick = () => act('wait', +b.dataset.wait));
+  document.querySelectorAll('[data-move]').forEach((b) => b.onclick = () => act('move', b.dataset.move));
+  document.querySelectorAll('[data-two]').forEach((b) => b.onclick = () => act('two', b.dataset.two === 'apart'));
+  document.querySelectorAll('[data-swipe]').forEach((b) => b.onclick = () => act('swipe', +b.dataset.swipe));
+  document.querySelector('[data-input="twist"]').onclick = () => act('twist');
+  $('reset').onclick = reset;
+  $('policy').onchange = reset;
+
+  // Guided scenarios
+  const H = (p) => ['hold', p, `Hold ${p}`], F = (p) => ['flick', p, `Flick ${p} (60 ms)`], W = (ms) => ['wait', ms, `Wait ${ms} ms`];
+  const M = (d) => ['move', d, `Move hand ${d}`], T = ['twist', null, 'Twist / tilt wrist'];
+  const TWO = (a) => ['two', a, a ? 'Two hands pull apart' : 'Two hands push together'], SW = (d) => ['swipe', d, d > 0 ? 'Swipe right' : 'Swipe left'];
+  const toPick = [H('V-sign'), W(1000)], toSlice = [H('V-sign'), W(1000), H('open palm'), H('V-sign'), W(1000)];
+  const SCENARIOS = [
+    { name: 'Navigate', text: 'Happy path in Navigate: open palm orbits and spins, two hands zoom, a swipe goes to the next Microstructure. Watch the dwell: nothing moves until the open palm has been held 150 ms.',
+      steps: [H('open palm'), M('right'), M('up'), T, TWO(true), SW(1)] },
+    { name: 'Pick', text: 'Happy path in Pick: point to highlight, pinch to select, drag to Pull-out, open the hand to end the drag, then Explode with two hands. Watch that the Highlighted Grain survives the short gap between point and pinch.',
+      steps: [...toPick, H('point'), M('right'), H('pinch'), M('right'), M('right'), H('open palm'), TWO(true), TWO(true)] },
+    { name: 'Slice', text: 'Happy path in Slice: a flat palm raises and lowers the Slice plane, and a tilt snaps its normal to the next axis.',
+      steps: [...toSlice, H('open palm'), M('up'), M('up'), M('down'), T] },
+    { name: 'V-sign mid-pinch', text: 'The hand slips from a pinch-drag straight into a V-sign. Watch Pull-out: with the default policy the drag is undone back to where this pinch started, the Selected Grain stays, and the Mode switches to Slice. Change the policy in Free play and run it again to compare.',
+      steps: [...toPick, H('point'), M('right'), H('pinch'), M('right'), H('open palm'), H('pinch'), M('right'), M('right'), H('V-sign')] },
+    { name: 'Mode switch keeps view', text: 'Select, Pull-out and Explode in Pick, move the Slice plane in Slice, then go back to Navigate. Everything you set should still be there.',
+      steps: [...toPick, H('point'), M('right'), H('pinch'), M('right'), H('open palm'), TWO(true), H('V-sign'), W(1000), H('open palm'), M('up'), H('V-sign'), W(1000)] },
+    { name: 'Swipe resets', text: 'Set up a selection, Explode and a moved Slice plane, orbit the camera, then swipe to the next Microstructure. Everything resets except the camera angle and zoom.',
+      steps: [...toPick, H('point'), M('right'), H('pinch'), M('right'), H('open palm'), TWO(true), H('V-sign'), W(1000), H('open palm'), M('up'), H('V-sign'), W(1000), H('open palm'), M('right'), SW(1)] },
+    { name: 'Fist freezes', text: 'A held fist freezes the view: movement and swipes do nothing. Releasing it unfreezes. Two fists in quick succession (within 700 ms of each other) reset the camera to isometric.',
+      steps: [H('open palm'), M('right'), H('fist'), M('right'), SW(1), H('open palm'), M('right'), W(1000), H('fist'), H('open palm'), H('fist'), H('open palm')] },
+    { name: 'Should not fire', text: 'Things that must not trigger anything: a V-sign or thumbs-up flicked for 60 ms, a pinch flickering off for 60 ms during a drag, a pinch right after a Mode switch (cooldown), a held thumbs-up repeating, a swipe outside Navigate.',
+      steps: [F('V-sign'), F('thumbs up'), H('thumbs up'), W(1000), H('V-sign'), H('pinch'), W(1000), H('point'), M('right'), H('pinch'), M('right'), F('open palm'), M('right'), SW(1)] },
+  ];
+  let current = 0, stepIx = 0;
+  function showScenario(i) {
+    current = i; stepIx = 0; reset();
+    $('tabs').innerHTML = '';
+    SCENARIOS.forEach((sc, j) => { const b = document.createElement('button'); b.textContent = sc.name; if (j === i) b.className = 'active'; b.onclick = () => showScenario(j); $('tabs').append(b); });
+    $('scenarioText').textContent = SCENARIOS[i].text + ' (Starting a scenario starts over from Navigate.)';
+    renderSteps();
+  }
+  function renderSteps() {
+    $('steps').innerHTML = '';
+    SCENARIOS[current].steps.forEach(([fn, arg, label], j) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button'); b.textContent = label; b.disabled = j !== stepIx;
+      if (j === stepIx) b.className = 'next';
+      if (j < stepIx) li.className = 'done';
+      b.onclick = () => { act(fn, arg); stepIx++; renderSteps(); };
+      li.append(b); $('steps').append(li);
+    });
+  }
+  showScenario(0);
+}
+</script>
+</body>
+</html>
