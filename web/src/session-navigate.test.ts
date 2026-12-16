@@ -120,3 +120,41 @@ describe("twisting an open hand in Navigate", () => {
     expect(back).toBeCloseTo(-there, 1);
   });
 });
+
+describe("two open hands in Navigate", () => {
+  // navigate-zoom.json: two open palms from 100 ms, a third of the image width apart; spread
+  // apart by a quarter of the image height in all from 600 to 1100 ms, held, and brought back
+  // together from 1500 to 2000 ms.
+  const steps = replayFixture("navigate-zoom.json");
+
+  /** The zoom Commands of the steps from fromMs up to toMs, multiplied together. */
+  function zoomBetween(fromMs: number, toMs: number): number {
+    return steps
+      .filter(({ timeMs }) => timeMs >= fromMs && timeMs < toMs)
+      .flatMap(({ commands }) => commands)
+      .reduce((factor, c) => (c.type === "zoom" ? factor * c.factor : factor), 1);
+  }
+
+  it("holds an open palm in each hand", () => {
+    expect(steps.find(({ timeMs }) => timeMs >= 500)?.view.poses).toEqual(["openPalm", "openPalm"]);
+  });
+
+  it("zooms in as they spread apart, moving the camera closer", () => {
+    const spread = zoomBetween(600, 1500);
+
+    expect(spread).toBeLessThan(0.8);
+    expect(spread).toBeGreaterThan(0.3);
+    expect(cameraAt(steps, 1500).distanceRel).toBeLessThan(cameraAt(steps, 600).distanceRel * 0.8);
+  });
+
+  it("zooms back out as they close again", () => {
+    const close = zoomBetween(1500, 2400);
+
+    expect(close).toBeCloseTo(1 / zoomBetween(600, 1500), 1);
+    expect(cameraAt(steps, 2400).distanceRel).toBeCloseTo(cameraAt(steps, 600).distanceRel, 1);
+  });
+
+  it("does not orbit while zooming", () => {
+    expect(steps.flatMap(({ commands }) => commands).some((c) => c.type === "orbit")).toBe(false);
+  });
+});

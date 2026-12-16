@@ -337,3 +337,24 @@ write(
     23,
   ),
 );
+
+// Two open hands, a third of the image width apart, spread apart by a quarter of the image
+// height in all, held, then brought back together.
+const twoHands = (spread: number, seed: number) => {
+  const segments = (outwards: number): Segment[] => [
+    [null, 100],
+    ["openPalm", 500],
+    ["openPalm", 500, { dx: outwards * spread }],
+    ["openPalm", 400],
+    ["openPalm", 500, { dx: -outwards * spread }],
+    ["openPalm", 300],
+  ];
+  return record(
+    [
+      { segments: segments(-1), wristAt: [0.32, 0.8], left: true },
+      { segments: segments(1), wristAt: [0.62, 0.8] },
+    ],
+    seed,
+  );
+};
+write("navigate-zoom.json", twoHands(0.125, 24));

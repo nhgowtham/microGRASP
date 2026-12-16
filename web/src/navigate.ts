@@ -3,7 +3,8 @@
  * DOM, webcam or MediaPipe; time comes in with each frame and is never read from a clock.
  *
  * One open palm, the only Presenter hand, orbits the camera as its wrist moves, and spins it
- * about the vertical axis as the hand turns about the wrist in the image. The landmarks come in
+ * about the vertical axis as the hand turns about the wrist in the image. Two open palms, the
+ * only Presenter hands, zoom as they spread apart or close together. The landmarks come in
  * already smoothed (see poses.ts); on top of that, a motion slower than a dead-zone speed is
  * dropped, so the tremor and slow sway of a hand held still do not move the camera.
  */
@@ -37,6 +38,10 @@ const SPIN_RAD_PER_HAND_RAD = 2;
 const SPIN_DEAD_ZONE_RAD_PER_S = 0.5;
 /** Time constant of the extra easing of the hand's turn. */
 const TURN_EASING_TIME_S = 0.08;
+/** The camera distance changes as the hands' spread to this power (inversely). */
+const ZOOM_GAIN = 2;
+/** A change of the natural log of the hands' spread slower than this, per second, is sway. */
+const ZOOM_DEAD_ZONE_PER_S = 0.2;
 
 const WRIST = 0;
 const FINGER_BASES = [5, 9, 13, 17] as const; // index, middle, ring, pinky
@@ -77,52 +82,96 @@ function beyondDeadZone(change: number[], dtS: number, deadZonePerS: number): nu
   return change.map((value) => value * keep);
 }
 
-/** What the last frame's gesture was, to measure this frame's motion from. */
-type Last = { gesture: "orbit"; id: number; timeMs: number; wrist: Vec2; turnRad: number } | null;
+/** The last frame's gesture, to measure this frame's motion from. */
+type Last =
+  | { gesture: "orbit"; id: number; timeMs: number; wrist: Vec2; turnRad: number }
+  | { gesture: "zoom"; ids: [number, number]; timeMs: number; logSpread: number }
+  | null;
+
+/** Orbit and spin from one open hand, given where it was last frame (if it was orbiting). */
+function orbit(
+  previous: Last,
+  timeMs: number,
+  imageAspect: number,
+  hand: NavigatingHand,
+): { last: Last; commands: Command[] } {
+  const wrist = imagePoint(hand.smoothed, WRIST, imageAspect);
+  const rawTurnRad = handTurnRad(hand.smoothed, imageAspect);
+  if (previous?.gesture !== "orbit" || previous.id !== hand.id || timeMs <= previous.timeMs) {
+    return { last: { gesture: "orbit", id: hand.id, timeMs, wrist, turnRad: rawTurnRad }, commands: [] };
+  }
+  const dtS = (timeMs - previous.timeMs) / 1000;
+  // The turn rests on a short line across the palm, so it is eased once more.
+  const turnRad =
+    previous.turnRad + wrapped(rawTurnRad - previous.turnRad) * (1 - Math.exp(-dtS / TURN_EASING_TIME_S));
+  const last: Last = { gesture: "orbit", id: hand.id, timeMs, wrist, turnRad };
+  const [dx, dy] = beyondDeadZone(
+    [wrist[0] - previous.wrist[0], wrist[1] - previous.wrist[1]],
+    dtS,
+    ORBIT_DEAD_ZONE_IMAGE_HEIGHTS_PER_S,
+  ) as Vec2;
+  const [turn] = beyondDeadZone([wrapped(turnRad - previous.turnRad)], dtS, SPIN_DEAD_ZONE_RAD_PER_S) as [number];
+  if (dx === 0 && dy === 0 && turn === 0) {
+    return { last, commands: [] };
+  }
+  // The camera image is not mirrored, so the presenter's right is the image's left (-x), and a
+  // turn they see as clockwise on the mirrored screen is anticlockwise in the image. Like the
+  // mouse: moving right turns the Microstructure right (the camera goes left), and moving up
+  // tips its top away (the camera goes down). Turning clockwise also turns it right, about the
+  // vertical axis.
+  const command: Command = {
+    type: "orbit",
+    deltaAzimuthRad: dx * ORBIT_RAD_PER_IMAGE_HEIGHT + turn * SPIN_RAD_PER_HAND_RAD,
+    deltaPolarRad: -dy * ORBIT_RAD_PER_IMAGE_HEIGHT,
+  };
+  return { last, commands: [command] };
+}
+
+/** Zoom from two open hands, given how far apart they were last frame (if they were zooming). */
+function zoom(
+  previous: Last,
+  timeMs: number,
+  imageAspect: number,
+  [a, b]: [NavigatingHand, NavigatingHand],
+): { last: Last; commands: Command[] } {
+  const [ax, ay] = imagePoint(a.smoothed, WRIST, imageAspect);
+  const [bx, by] = imagePoint(b.smoothed, WRIST, imageAspect);
+  const logSpread = Math.log(Math.hypot(ax - bx, ay - by));
+  // Presenter hands are ordered by size, which can swap from frame to frame; compare as a set.
+  const ids: [number, number] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
+  const last: Last = { gesture: "zoom", ids, timeMs, logSpread };
+  if (
+    previous?.gesture !== "zoom" ||
+    previous.ids[0] !== ids[0] ||
+    previous.ids[1] !== ids[1] ||
+    timeMs <= previous.timeMs
+  ) {
+    return { last, commands: [] };
+  }
+  const dtS = (timeMs - previous.timeMs) / 1000;
+  const [change] = beyondDeadZone([logSpread - previous.logSpread], dtS, ZOOM_DEAD_ZONE_PER_S) as [number];
+  if (change === 0) {
+    return { last, commands: [] };
+  }
+  // Spreading the hands brings the Microstructure closer: the camera distance shrinks.
+  return { last, commands: [{ type: "zoom", factor: Math.exp(-change * ZOOM_GAIN) }] };
+}
 
 export function createNavigator(): Navigator {
   let last: Last = null;
 
   return {
     update(timeMs, imageAspect, hands) {
-      const [only] = hands;
-      if (hands.length !== 1 || only === undefined || only.pose !== "openPalm") {
-        last = null;
-        return [];
-      }
-      const wrist = imagePoint(only.smoothed, WRIST, imageAspect);
-      const rawTurnRad = handTurnRad(only.smoothed, imageAspect);
-      const previous = last;
-      if (previous === null || previous.id !== only.id || timeMs <= previous.timeMs) {
-        last = { gesture: "orbit", id: only.id, timeMs, wrist, turnRad: rawTurnRad };
-        return [];
-      }
-      const dtS = (timeMs - previous.timeMs) / 1000;
-      // The turn rests on a short line across the palm, so it is eased once more.
-      const turnRad =
-        previous.turnRad + wrapped(rawTurnRad - previous.turnRad) * (1 - Math.exp(-dtS / TURN_EASING_TIME_S));
-      last = { gesture: "orbit", id: only.id, timeMs, wrist, turnRad };
-      const [dx, dy] = beyondDeadZone(
-        [wrist[0] - previous.wrist[0], wrist[1] - previous.wrist[1]],
-        dtS,
-        ORBIT_DEAD_ZONE_IMAGE_HEIGHTS_PER_S,
-      ) as Vec2;
-      const [turn] = beyondDeadZone([wrapped(turnRad - previous.turnRad)], dtS, SPIN_DEAD_ZONE_RAD_PER_S) as [number];
-      if (dx === 0 && dy === 0 && turn === 0) {
-        return [];
-      }
-      // The camera image is not mirrored, so the presenter's right is the image's left (-x),
-      // and a turn they see as clockwise on the mirrored screen is anticlockwise in the image.
-      // Like the mouse: moving right turns the Microstructure right (the camera goes left), and
-      // moving up tips its top away (the camera goes down). Turning clockwise also turns it
-      // right, about the vertical axis.
-      return [
-        {
-          type: "orbit",
-          deltaAzimuthRad: dx * ORBIT_RAD_PER_IMAGE_HEIGHT + turn * SPIN_RAD_PER_HAND_RAD,
-          deltaPolarRad: -dy * ORBIT_RAD_PER_IMAGE_HEIGHT,
-        },
-      ];
+      const [a, b] = hands;
+      const open = hands.every(({ pose }) => pose === "openPalm");
+      const gesture =
+        !open || a === undefined
+          ? { last: null, commands: [] }
+          : b === undefined
+            ? orbit(last, timeMs, imageAspect, a)
+            : zoom(last, timeMs, imageAspect, [a, b]);
+      last = gesture.last;
+      return gesture.commands;
     },
   };
 }
