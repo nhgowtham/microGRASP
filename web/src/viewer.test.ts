@@ -254,3 +254,59 @@ describe("picking in the viewer", () => {
   });
 });
 
+
+describe("neighbour outlines in the viewer", () => {
+  /** The grain IDs outlined in the last frame drawn, in order. */
+  function outlined(frames: { scene: Object3D }[]): number[] {
+    const ids: number[] = [];
+    frames.at(-1)?.scene.traverseVisible((object) => {
+      if (object.name === "neighbour-outline") {
+        ids.push(object.userData.grainId as number);
+      }
+    });
+    return ids.sort((a, b) => a - b);
+  }
+
+  it("outlines the Selected Grain's neighbours and clears them when the selection changes", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([]);
+
+    // Neighbour lists of Grains 1 and 2, as the fixture's grains.json gives them.
+    session.run({ type: "selectGrain", grainId: 1 });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([2, 3, 5, 15, 19, 20]);
+
+    session.run({ type: "selectGrain", grainId: 2 });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([1, 3, 7, 12, 15, 23]);
+
+    session.run({ type: "selectGrain", grainId: null });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([]);
+  });
+
+  it("keeps picking the Grains, not their outlines, and drops the outlines with the Bundle", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    const atCentre = viewer.grainAt({ xRel: 0.5, yRel: 0.5 });
+
+    // Outline the neighbours of the Grain at the centre: some of them lie in front of others.
+    session.run({ type: "selectGrain", grainId: atCentre });
+    viewer.render(session.view, 800, 600);
+    expect(viewer.grainAt({ xRel: 0.5, yRel: 0.5 })).toBe(atCentre);
+
+    viewer.show(bundle);
+    session.run({ type: "selectGrain", grainId: null });
+    viewer.render(session.view, 800, 600);
+    expect(outlined(frames)).toEqual([]);
+  });
+});

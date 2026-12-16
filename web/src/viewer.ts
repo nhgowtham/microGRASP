@@ -1,14 +1,17 @@
 /**
  * Viewer: draws a Bundle with three.js as the Session's view state says. It holds no
  * interaction logic of its own. All Grains go into one BatchedMesh, so thousands of Grains stay
- * a few draw calls while each keeps its own colour (and later its own transform). It also
- * ray-casts from a point on the view to find the Grain drawn there, for picking.
+ * a few draw calls while each keeps its own colour (and later its own transform). It outlines
+ * the Selected Grain's neighbours, and ray-casts from a point on the view to find the Grain
+ * drawn there, for picking.
  */
 import {
   AmbientLight,
+  BackSide,
   BatchedMesh,
   Color,
   DirectionalLight,
+  Group,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -60,6 +63,13 @@ const SELECTED_LIGHTEN = 0.55;
 /** Radius of the 3D cursor, as a fraction of the Microstructure's bounding-sphere radius. */
 const CURSOR_RADIUS_REL = 0.04;
 const WHITE = new Color(1, 1, 1);
+/**
+ * How far a neighbour's outline stands out from its surface, as a fraction of the
+ * Microstructure's bounding-sphere radius. The outline is the Grain's surface drawn from the
+ * inside (back faces only), enlarged about its centroid, so only a rim around it shows.
+ */
+const OUTLINE_WIDTH_REL = 0.012;
+const OUTLINE_COLOUR = 0xffffff;
 
 export function createViewer(renderer: FrameRenderer): Viewer {
   const scene = new Scene();
@@ -80,6 +90,13 @@ export function createViewer(renderer: FrameRenderer): Viewer {
   cursor.visible = false;
   scene.add(cursor);
   const raycaster = new Raycaster();
+  // Outlines of the Selected Grain's neighbours; not ray-cast, so picking sees only the Grains.
+  const outlines = new Group();
+  outlines.name = "neighbour-outlines";
+  scene.add(outlines);
+  const outlineMaterial = new MeshBasicMaterial({ color: OUTLINE_COLOUR, side: BackSide });
+  let shownBundle: Bundle | null = null;
+  let outlinedFor: number | null = null;
 
   let grains: BatchedMesh | null = null;
   // The Grain behind each batch instance, in instance order, and the colours they show.
@@ -122,6 +139,28 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     cursor.scale.setScalar(CURSOR_RADIUS_REL * radiusUm);
   }
 
+  /** Outline the neighbours of the Grain selected (none for null), skipping Grains with no mesh. */
+  function outlineNeighbours(selected: number | null): void {
+    outlines.clear();
+    outlinedFor = selected;
+    const grain = selected === null ? undefined : shownBundle?.grains.find(({ id }) => id === selected);
+    for (const neighbourId of grain?.neighbours ?? []) {
+      const neighbour = shownBundle?.grains.find(({ id }) => id === neighbourId);
+      const geometry = shownBundle?.meshes.get(neighbourId);
+      if (neighbour === undefined || geometry === undefined) {
+        continue;
+      }
+      const outline = new Mesh(geometry, outlineMaterial);
+      outline.name = "neighbour-outline";
+      outline.userData.grainId = neighbourId;
+      // Enlarge about the centroid: p' = c + s (p - c), so position = c (1 - s).
+      const scale = 1 + (OUTLINE_WIDTH_REL * radiusUm) / Math.max(neighbour.equivalentDiameterUm / 2, 1e-6);
+      outline.scale.setScalar(scale);
+      outline.position.fromArray(neighbour.centroidUm).multiplyScalar(1 - scale);
+      outlines.add(outline);
+    }
+  }
+
   const viewer: Viewer = {
     show(bundle) {
       if (grains !== null) {
@@ -160,6 +199,8 @@ export function createViewer(renderer: FrameRenderer): Viewer {
       instanceGrains = geometries.map(({ grain }) => grain);
       shownColours = null;
       scene.add(grains);
+      shownBundle = bundle;
+      outlineNeighbours(null);
     },
 
     render(view, widthPx, heightPx) {
@@ -191,6 +232,9 @@ export function createViewer(renderer: FrameRenderer): Viewer {
           grains?.setColorAt(instance, colour);
         });
         shownColours = colours;
+      }
+      if (view.selectedGrainId !== outlinedFor) {
+        outlineNeighbours(view.selectedGrainId);
       }
       const { azimuthRad, polarRad, distanceRel } = view.camera;
       const distanceUm = distanceRel * radiusUm;
