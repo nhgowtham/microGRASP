@@ -155,6 +155,22 @@ def test_neper_reader_round_trips_a_known_orientation_in_each_convention(
     )
 
 
+def test_a_tesr_with_windows_line_endings_is_read(tmp_path: Path) -> None:
+    write_tesr_ascii(
+        tmp_path / "unix.tesr", "euler-bunge:passive", NEPER_ORIENTATIONS["euler-bunge:passive"]
+    )
+    crlf = (tmp_path / "unix.tesr").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    (tmp_path / "one.tesr").write_bytes(crlf)
+
+    convert(tmp_path / "one.tesr", tmp_path / "bundle")
+    table, ids = open_bundle(tmp_path / "bundle")
+
+    assert np.all(ids == 1)
+    assert grain(table, 1)["euler_bunge_deg"] == pytest.approx(
+        np.degrees([0.5, 1.0, 1.5]), abs=1e-4
+    )
+
+
 @pytest.mark.parametrize(
     ("ori_header", "message"),
     [("rotmat:passive", "rotmat"), ("rodrigues", "no :active or :passive convention")],
