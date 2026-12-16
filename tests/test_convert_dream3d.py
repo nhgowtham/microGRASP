@@ -1,10 +1,14 @@
 """Convert seam: DREAM3D 6.x files in, Bundles out.
 
 The example file was made with DREAM3D 6.5 (PipelineRunner, SIMPL 1.2.828) from
-`examples/dream3d/synthetic_cubic_24x20x16.pipeline.json`. Its grid is non-cubic, with unequal
-spacing and a non-zero origin, so swapped axes or a misplaced origin fail. Expected values
-below were read once from DREAM3D's own feature arrays (Volumes, Centroids, NeighborList,
-SurfaceFeatures), and quaternions from `damask.Rotation.from_Euler_angles`.
+`examples/dream3d/synthetic_cubic_24x20x16.pipeline.json`, a modified copy of DREAM3D's
+prebuilt "(01) Single Cubic Phase Equiaxed" pipeline (DREAM.3D, BSD-style licence,
+https://github.com/BlueQuartzSoftware/DREAM3D). Re-running it gives a different random
+Microstructure, so the committed file, not the pipeline, is the fixture.
+Its grid is non-cubic, with unequal spacing and a non-zero origin, so swapped axes or a
+misplaced origin fail. Expected values below were read once from DREAM3D's own feature
+arrays (Volumes, Centroids, NeighborList, SurfaceFeatures), and quaternions from
+`damask.Rotation.from_Euler_angles`.
 """
 
 import json
