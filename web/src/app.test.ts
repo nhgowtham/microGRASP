@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mountApp, type AppDependencies } from "./app";
+import { HELPER_URL } from "./helper";
 
 // jsdom gives modules an http: import.meta.url, so the fixture is found from web/, where vitest runs.
 const FIXTURE_DIR = resolve("../tests/fixtures/bundles/synthetic_cubic_24x20x16.bundle") + "/";
@@ -57,6 +58,40 @@ describe("mountApp", () => {
     await expect
       .poll(() => root.querySelector("[role=status]")?.textContent)
       .toMatch(/format version 99, which is newer/);
+  });
+
+  it("tells the user how to convert a dropped raw file when the helper is not running", async () => {
+    const root = document.createElement("div");
+    const noHelper: typeof fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    mountApp(root, pageDependencies({ fetchFile: noHelper }));
+
+    dropFiles(root, [new File([new Uint8Array(16)], "cubic.dream3d")]);
+
+    await expect
+      .poll(() => root.querySelector("[role=status]")?.textContent)
+      .toMatch(/Run `micrograsp serve`.*`micrograsp convert cubic\.dream3d`/);
+  });
+
+  it("shows the Microstructure of a dropped raw file that the helper converted", async () => {
+    const root = document.createElement("div");
+    const requested: string[] = [];
+    const helper: typeof fetch = (input) => {
+      const url = String(input);
+      requested.push(url);
+      if (url.startsWith(`${HELPER_URL}/convert`)) {
+        return Promise.resolve(Response.json({ bundle: "/bundles/abc/", cached: false }));
+      }
+      const name = url.replace(`${HELPER_URL}/bundles/abc/`, "");
+      return Promise.resolve(new Response(new Uint8Array(readFileSync(FIXTURE_DIR + name))));
+    };
+    mountApp(root, pageDependencies({ fetchFile: helper }));
+
+    dropFiles(root, [new File([new Uint8Array(16)], "synthetic_cubic_24x20x16.dream3d")]);
+
+    await expect
+      .poll(() => root.querySelector("[role=status]")?.textContent)
+      .toBe("synthetic_cubic_24x20x16.dream3d");
+    expect(requested[0]).toBe(`${HELPER_URL}/convert?name=synthetic_cubic_24x20x16.dream3d`);
   });
 
   it("opens the Gallery in ?gallery= and steps through it with the arrow keys", async () => {
@@ -176,3 +211,16 @@ describe("the legend", () => {
     }
   });
 });
+
+/** Drop files onto element the way a browser does, as file entries of the drop's items. */
+function dropFiles(element: HTMLElement, files: File[]): void {
+  const drop = new Event("drop", { bubbles: true, cancelable: true });
+  const items = files.map((file) => ({
+    webkitGetAsEntry: () => ({
+      isFile: true,
+      file: (deliver: (file: File) => void) => deliver(file),
+    }),
+  }));
+  Object.defineProperty(drop, "dataTransfer", { value: { items } });
+  element.dispatchEvent(drop);
+}

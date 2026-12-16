@@ -54,6 +54,8 @@ export class BundleError extends Error {}
 
 const GRAIN_TABLE = "grains.json";
 const SCENE = "scene.glb";
+/** The files a Bundle folder holds. */
+export const BUNDLE_FILE_NAMES: readonly string[] = [GRAIN_TABLE, "ids.bin", SCENE];
 
 /** Open the Bundle at url: a Bundle folder, or a .zip holding one. */
 export async function loadBundleFromUrl(url: string, fetchFile: typeof fetch = fetch): Promise<Bundle> {

@@ -8,6 +8,7 @@ from pathlib import Path
 from micrograsp.convert import convert
 from micrograsp.gallery import GALLERY_FILE, write_gallery
 from micrograsp.info import describe
+from micrograsp.server import DEFAULT_PORT, default_cache_dir, make_server
 
 
 def main() -> None:
@@ -48,6 +49,10 @@ def main() -> None:
     gallery_parser.add_argument(
         "folder", type=Path, help="a folder of Bundle folders or .zip files"
     )
+    commands.add_parser(
+        "serve",
+        help=f"run the local helper on 127.0.0.1:{DEFAULT_PORT}, so the web app accepts raw files",
+    )
     args = parser.parse_args()
 
     if args.command == "convert":
@@ -77,3 +82,15 @@ def main() -> None:
         except (OSError, ValueError) as error:
             parser.exit(1, f"micrograsp gallery: {error}\n")
         print(f"Wrote {args.folder / GALLERY_FILE} with {len(bundles)} Bundles")
+    elif args.command == "serve":
+        cache_dir = default_cache_dir()
+        server = make_server(cache_dir, version("micrograsp"))
+        print(f"microGRASP helper on http://127.0.0.1:{DEFAULT_PORT}")
+        print(f"Bundles are cached in {cache_dir}")
+        print("Drop raw files into the web app; press Ctrl+C to stop.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()

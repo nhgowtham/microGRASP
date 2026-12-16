@@ -1,9 +1,16 @@
-import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
+import { BUNDLE_FILE_NAMES, BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
 import { openGallery, type Gallery } from "./gallery";
+import { TrackerError, type HandFrame } from "./hands";
+import { loadBundleFromHelper } from "./helper";
 import { createLegend } from "./legend";
-import { createSession } from "./session";
+import { createHandOverlay } from "./overlay";
+import { createRecorder, type Recorder } from "./rehearsal";
+import { createSession, type Session } from "./session";
 import { strings } from "./strings";
 import { createViewer, type FrameRenderer } from "./viewer";
+
+const REHEARSAL_KEY = "r";
+const MISFIRE_KEY = "m";
 
 export interface AppDependencies {
   /** Make the WebGL renderer that draws into canvas (the GPU boundary). */
@@ -16,6 +23,13 @@ export interface AppDependencies {
   /** The Gallery opened when the query string names no Bundle or Gallery, such as the site's own. */
   galleryUrl?: string;
   fetchFile?: typeof fetch;
+  /**
+   * Start the webcam hand tracker, which calls onFrame with each hand frame; rejects with a
+   * TrackerError if it cannot start. Absent: no hand tracking.
+   */
+  startTracker?(onFrame: (frame: HandFrame) => void): Promise<void>;
+  /** Save text as a file called name on the user's computer (a rehearsal recording). */
+  saveFile?(name: string, text: string): void;
 }
 
 /**
@@ -45,6 +59,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   const legend = createLegend();
   root.append(legend.element);
   let shown: Bundle | null = null;
+  const rehearsal = createRehearsalMode(root, dependencies.saveFile);
+  startHandTracking(root, session, dependencies.startTracker, rehearsal.record);
 
   let gallery: Gallery | null = null;
   // Counts opens, so a slow load finishing after a newer one has started is not shown.
@@ -94,7 +110,13 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       // Entries must be taken while the drop event runs; the browser empties the list after.
       const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []);
       gallery = null;
-      void open(strings.droppedBundle, async () => loadBundleFromFiles(await filesIn(entries)));
+      void open(strings.droppedBundle, async () => {
+        const files = await filesIn(entries);
+        const [only] = files;
+        return only !== undefined && isRawFile(files)
+          ? loadBundleFromHelper(only, dependencies.fetchFile)
+          : loadBundleFromFiles(files);
+      });
     }
   });
 
@@ -122,6 +144,9 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     }
     // Letter keys work with Caps Lock or Shift; named keys such as ArrowRight stay as they are.
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (rehearsal.handleKey(key)) {
+      return;
+    }
     for (const command of session.handleKey({ key })) {
       const current = gallery;
       if (command.type === "nextColourMode" && shown !== null) {
@@ -144,6 +169,96 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Whether dropped files are one raw Microstructure file, not a Bundle (a .zip or its files). */
+function isRawFile(files: readonly File[]): boolean {
+  const [only] = files;
+  const name = only?.name.toLowerCase() ?? "";
+  return files.length === 1 && !name.endsWith(".zip") && !BUNDLE_FILE_NAMES.includes(name);
+}
+
+/** Show the hand overlay and feed hand frames to the Session; say so if tracking cannot start. */
+function startHandTracking(
+  root: HTMLElement,
+  session: Session,
+  startTracker: AppDependencies["startTracker"],
+  onFrame: (frame: HandFrame) => void,
+): void {
+  if (startTracker === undefined) {
+    return;
+  }
+  const overlay = createHandOverlay();
+  const cameraStatus = document.createElement("p");
+  cameraStatus.className = "camera-status";
+  cameraStatus.setAttribute("role", "alert");
+  root.append(overlay.element, cameraStatus);
+  startTracker((frame) => {
+    onFrame(frame);
+    session.handleHands(frame);
+    overlay.draw(session.view.hands);
+  }).catch((error: unknown) => {
+    cameraStatus.textContent = trackerMessage(error);
+  });
+}
+
+/**
+ * Rehearsal mode: R starts recording hand frames and R again saves them to a file; M marks a
+ * misfire while recording. A status line says what is happening.
+ */
+function createRehearsalMode(
+  root: HTMLElement,
+  saveFile: AppDependencies["saveFile"],
+): { record(frame: HandFrame): void; handleKey(key: string): boolean } {
+  const status = document.createElement("p");
+  status.className = "rehearsal-status";
+  status.setAttribute("role", "status");
+  root.append(status);
+  let recorder: Recorder | null = null;
+  const showRecording = (active: Recorder): void => {
+    status.textContent = strings.rehearsalRecording(active.misfireCount);
+  };
+
+  return {
+    record(frame) {
+      recorder?.record(frame);
+    },
+    handleKey(key) {
+      if (key === REHEARSAL_KEY) {
+        if (recorder === null) {
+          recorder = createRecorder();
+          showRecording(recorder);
+        } else {
+          // A name that sorts by time and is safe on every file system.
+          const name = `micrograsp-rehearsal-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+          saveFile?.(name, recorder.toFile());
+          recorder = null;
+          status.textContent = strings.rehearsalSaved(name);
+        }
+        return true;
+      }
+      if (key === MISFIRE_KEY && recorder !== null) {
+        recorder.markMisfire();
+        showRecording(recorder);
+        return true;
+      }
+      return false;
+    },
+  };
+}
+
+function trackerMessage(error: unknown): string {
+  if (!(error instanceof TrackerError)) {
+    return strings.trackerFailed(String(error));
+  }
+  switch (error.failure) {
+    case "cameraRefused":
+      return strings.cameraRefused;
+    case "noCamera":
+      return strings.noCamera;
+    case "trackerFailed":
+      return strings.trackerFailed(error.detail);
+  }
 }
 
 /** The files among dropped entries, looking one level into dropped folders (a Bundle folder). */
