@@ -7,6 +7,7 @@ frames of any website can send too. A raw file dropped on the window takes the w
 path: it is posted to the helper, which this process runs on its fixed port, converted and shown.
 """
 
+import io
 import sys
 import threading
 from collections.abc import Callable
@@ -92,3 +93,19 @@ def open_window(page_url: str) -> None:
         "microGRASP", page_url, width=1280, height=800
     )
     webview.start(gui=gui)
+
+
+def show_errors_in_dialog(run: Callable[[], None], show_error: Callable[[str], None]) -> None:
+    """Call run(); if it exits with an error, show_error(what it wrote to stderr) and re-raise.
+
+    For an app without a console (the windowed Windows build), where stderr goes nowhere.
+    """
+    console, sys.stderr = sys.stderr, io.StringIO()
+    try:
+        run()
+    except SystemExit as exit_:
+        if exit_.code not in (None, 0):
+            show_error(sys.stderr.getvalue().strip())
+        raise
+    finally:
+        sys.stderr = console

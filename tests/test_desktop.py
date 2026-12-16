@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from micrograsp.desktop import WindowUnavailable, open_window, run_desktop
+from micrograsp.desktop import WindowUnavailable, open_window, run_desktop, show_errors_in_dialog
 from micrograsp.server import DEFAULT_PORT, make_server
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "dream3d" / "synthetic_cubic_24x20x16.dream3d"
@@ -239,3 +239,26 @@ def test_the_desktop_command_says_what_to_install_when_the_window_cannot_open(
 
     assert result.returncode == 1
     assert "uv sync --extra desktop" in result.stderr
+
+
+def test_without_a_console_an_error_the_app_prints_is_shown_in_a_dialog() -> None:
+    # The windowed Windows build has no stderr, so `micrograsp desktop`'s messages would vanish.
+    shown: list[str] = []
+
+    def fails() -> None:
+        sys.stderr.write("micrograsp desktop: cannot run the helper on 127.0.0.1:8737\n")
+        raise SystemExit(1)
+
+    with pytest.raises(SystemExit) as exit_info:
+        show_errors_in_dialog(fails, shown.append)
+
+    assert exit_info.value.code == 1
+    assert shown == ["micrograsp desktop: cannot run the helper on 127.0.0.1:8737"]
+
+
+def test_without_a_console_a_run_that_succeeds_shows_no_dialog() -> None:
+    shown: list[str] = []
+
+    show_errors_in_dialog(lambda: None, shown.append)
+
+    assert shown == []
