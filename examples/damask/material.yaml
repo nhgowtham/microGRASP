@@ -1,0 +1,47 @@
+homogenization:
+  SX:
+    N_constituents: 1
+    mechanical: {type: pass}
+phase:
+  Aluminum:
+    lattice: cF
+    mechanical:
+      output: [O]
+      elastic: {type: Hooke, C_11: 106900000000.0, C_12: 60500000000.0, C_44: 28400000000.0}
+  Titanium:
+    lattice: hP
+    c/a: 1.587
+    mechanical:
+      output: [O]
+      elastic: {type: Hooke, C_11: 162400000000.0, C_12: 92000000000.0, C_13: 69000000000.0, C_33: 180700000000.0, C_44: 46700000000.0}
+material:
+- constituents:
+  - phase: Aluminum
+    O: [0.11227761754149707, -0.8630941934573517, 0.36588429094260966, 0.32953123594104494]
+    v: 1.0
+  homogenization: SX
+- constituents:
+  - phase: Aluminum
+    O: [0.4741598817790379, 0.42073549240394825, -0.22984884706593015, 0.7384602626041288]
+    v: 1.0
+  homogenization: SX
+- constituents:
+  - phase: Aluminum
+    O: [0.5403273363850927, 0.7978559194655183, 0.2651645495491358, 0.03405969746235572]
+    v: 1.0
+  homogenization: SX
+- constituents:
+  - phase: Aluminum
+    O: [0.3997329688158061, 0.5157463351207399, -0.7430946246888455, -0.14842388692448075]
+    v: 1.0
+  homogenization: SX
+- constituents:
+  - phase: Titanium
+    O: [0.4741598817790379, 0.42073549240394825, -0.22984884706593015, 0.7384602626041288]
+    v: 1.0
+  homogenization: SX
+- constituents:
+  - phase: Aluminum
+    O: [0.31800580727394623, 0.8551569682845164, -0.019090477182269357, -0.4089185980307495]
+    v: 1.0
+  homogenization: SX

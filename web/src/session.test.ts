@@ -1,0 +1,115 @@
+// Session seam: mouse input goes in; the Commands emitted and the camera state come out.
+import { describe, expect, it } from "vitest";
+import { createSession, type Session } from "./session";
+
+const ISOMETRIC_POLAR_RAD = Math.acos(1 / Math.sqrt(3)); // camera on the (1, 1, 1) diagonal
+
+/** Let the damped camera settle: two seconds of 60 fps frames. */
+function settle(session: Session): void {
+  for (let frame = 0; frame < 120; frame += 1) {
+    session.tick(1 / 60);
+  }
+}
+
+describe("a new Session", () => {
+  it("starts with an isometric camera", () => {
+    const session = createSession();
+
+    expect(session.view.camera.azimuthRad).toBeCloseTo(Math.PI / 4, 12);
+    expect(session.view.camera.polarRad).toBeCloseTo(ISOMETRIC_POLAR_RAD, 12);
+    expect(session.view.camera.distanceRel).toBe(3);
+  });
+});
+
+describe("mouse drag", () => {
+  it("emits an orbit Command per move and orbits the camera by 180° per 400 px", () => {
+    const session = createSession();
+
+    const commands = [
+      session.handleMouse({ kind: "pointerDown", xPx: 10, yPx: 10 }),
+      session.handleMouse({ kind: "pointerMove", xPx: 60, yPx: 35 }),
+      session.handleMouse({ kind: "pointerMove", xPx: 110, yPx: 60 }),
+      session.handleMouse({ kind: "pointerUp" }),
+    ].flat();
+    settle(session);
+
+    const orbit = {
+      type: "orbit",
+      deltaAzimuthRad: expect.closeTo(-Math.PI / 8, 12),
+      deltaPolarRad: expect.closeTo(-Math.PI / 16, 12),
+    };
+    expect(commands).toEqual([orbit, orbit]);
+    expect(session.view.camera.azimuthRad).toBeCloseTo(0, 6);
+    expect(session.view.camera.polarRad).toBeCloseTo(ISOMETRIC_POLAR_RAD - Math.PI / 8, 6);
+  });
+
+  it("does nothing when the button is not held", () => {
+    const session = createSession();
+
+    const commands = session.handleMouse({ kind: "pointerMove", xPx: 300, yPx: 300 });
+    settle(session);
+
+    expect(commands).toEqual([]);
+    expect(session.view.camera.azimuthRad).toBeCloseTo(Math.PI / 4, 12);
+  });
+
+  it("damps the camera: it eases towards the new angle instead of jumping", () => {
+    const session = createSession();
+    session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
+    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 0 });
+
+    session.tick(1 / 60);
+    const afterOneFrame = session.view.camera.azimuthRad;
+    settle(session);
+
+    // The goal is π/4 − π; one frame later the camera has moved part of the way only.
+    expect(afterOneFrame).toBeLessThan(Math.PI / 4);
+    expect(afterOneFrame).toBeGreaterThan(Math.PI / 4 - Math.PI / 2);
+    expect(session.view.camera.azimuthRad).toBeCloseTo(Math.PI / 4 - Math.PI, 6);
+  });
+
+  it("stops the camera short of the poles", () => {
+    const session = createSession();
+    session.handleMouse({ kind: "pointerDown", xPx: 0, yPx: 0 });
+    session.handleMouse({ kind: "pointerMove", xPx: 0, yPx: -2000 });
+    settle(session);
+
+    expect(session.view.camera.polarRad).toBeGreaterThan(0);
+    expect(session.view.camera.polarRad).toBeLessThan(Math.PI);
+    expect(session.view.camera.polarRad).toBeCloseTo(Math.PI - 0.01, 6);
+  });
+});
+
+describe("mouse wheel", () => {
+  it("emits a zoom Command; each 100 px scrolled down moves the camera 1.25× further", () => {
+    const session = createSession();
+
+    const commands = session.handleMouse({ kind: "wheel", deltaYPx: 100 });
+    settle(session);
+
+    expect(commands).toEqual([{ type: "zoom", factor: expect.closeTo(1.25, 12) }]);
+    expect(session.view.camera.distanceRel).toBeCloseTo(3.75, 6);
+  });
+
+  it("zooms in when scrolled up", () => {
+    const session = createSession();
+
+    session.handleMouse({ kind: "wheel", deltaYPx: -200 });
+    settle(session);
+
+    expect(session.view.camera.distanceRel).toBeCloseTo(3 / 1.5625, 6);
+  });
+
+  it("keeps the camera between 1.2 and 20 Microstructure radii away", () => {
+    const session = createSession();
+
+    session.handleMouse({ kind: "wheel", deltaYPx: 10_000 });
+    settle(session);
+    const farthest = session.view.camera.distanceRel;
+    session.handleMouse({ kind: "wheel", deltaYPx: -100_000 });
+    settle(session);
+
+    expect(farthest).toBeCloseTo(20, 6);
+    expect(session.view.camera.distanceRel).toBeCloseTo(1.2, 6);
+  });
+});

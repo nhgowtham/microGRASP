@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<VTKFile type="ImageData" version="0.1" byte_order="LittleEndian" header_type="UInt32" compressor="vtkZLibDataCompressor">
+  <ImageData WholeExtent="0 12 0 10 0 8" Origin="0.000005 -0.000003 0.000002" Spacing="0.000001 0.00000125 0.0000015" Direction="1 0 0 0 1 0 0 0 1">
+    <FieldData>
+      <Array type="String" Name="comments" NumberOfTuples="1" format="binary">
+        AQAAAACAAAA4AAAAQAAAAA==eF7LzUwuyncPcgwOUHBx9HUM9lZIrUjMLchJtVKwVHAvSszMK9ZRMFPITSxJLcpMzFFIzSspykwtZgAACzQSlw==
+      </Array>
+    </FieldData>
+  <Piece Extent="0 12 0 10 0 8">
+    <PointData>
+    </PointData>
+    <CellData>
+      <DataArray type="Int64" Name="material" format="binary" RangeMin="0" RangeMax="5">
+        AQAAAACAAAAAHgAAKAEAAA==eF7l00EOwkAMQ1Eo9P5XZgHeRIp+MkmqUfHGq74iGh+Pb47FfkLT86vurj55u/oKebareUNXM+WTe5VP35Wavi89Tz3lk7urT173vqZ9pfv+Fbr/aqZ8crv2+zJdvc/svdLz1FM+uau+Qm73vhS51fv00nX/Nt37spnyab/Re7I7jTa51fdM+dH/Jfsecldz/np6v0rXfXqZ8rv3pUztV4nuV033He27+rRT26fT2b15jterIbfq20z7Nt37Uqb2q0T327WDu/vaMd15dL/W7fK9VP1syIv+7mimfcX7nlOJ7re6A3Kv8lf3kHWjftar+uRF/arr+d7/4WXa92J9uo9qyI827ai6L3KyXva+ot8j66rJW3WjPj1/tfsvvkJO1lV/AIABBiw=
+      </DataArray>
+    </CellData>
+  </Piece>
+  </ImageData>
+</VTKFile>
