@@ -209,6 +209,53 @@ describe("the viewer", () => {
     expect((cap?.material.map?.image as { data: Uint8Array } | undefined)?.data).toEqual(capImage(bundle, plane, "ipfZ").rgba);
   });
 
+  it("hides the Cap while the Grains are Exploded or pulled out, and picks no Grain on it then", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    session.run({ type: "setSlicePlane", plane: { normal: [0, 0, 1], offsetRel: 0.1 } });
+    const capShown = (): boolean | undefined => {
+      viewer.render(session.view, 800, 600);
+      const caps: Object3D[] = [];
+      frames.at(-1)?.scene.traverse((object) => {
+        if (object instanceof Mesh && object.material instanceof MeshBasicMaterial && object.material.map instanceof DataTexture) {
+          caps.push(object);
+        }
+      });
+      return caps[0]?.visible;
+    };
+    const frame = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        session.tick(1 / 60);
+      }
+    };
+    expect(capShown()).toBe(true);
+
+    session.run({ type: "explode", amount: 1 });
+    frame(1 / 60);
+    expect(capShown()).toBe(false);
+    // The Cap's Grains are not where it would be drawn: the ray goes on to the Grains behind.
+    const heightUm = 14 + 0.1 * (Math.hypot(24, 25, 24) / 2);
+    session.run({ type: "nextMode" });
+    session.handleMouse({ kind: "pointerMove", xPx: 400, yPx: 300, at: { xRel: 0.5, yRel: 0.5 } });
+    viewer.render(session.view, 800, 600);
+    expect(frames.at(-1)?.scene.getObjectByName("cursor")?.position.z).not.toBeCloseTo(heightUm, 3);
+
+    session.run({ type: "explode", amount: 0 });
+    frame(1.5);
+    expect(capShown()).toBe(true);
+
+    session.run({ type: "selectGrain", grainId: bundle.grains[0]?.id ?? null });
+    session.run({ type: "pullOut", offsetUm: [0, 0, 10] });
+    frame(1 / 60);
+    expect(capShown()).toBe(false);
+    session.run({ type: "pullOut", offsetUm: [0, 0, 0] });
+    frame(1.5);
+    expect(capShown()).toBe(true);
+  });
+
   it("draws whole Grains and no Cap with no Slice plane", async () => {
     const bundle = await fixtureBundle();
     const { renderer, frames } = recordingRenderer();

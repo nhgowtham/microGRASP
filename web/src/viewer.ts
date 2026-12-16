@@ -6,7 +6,8 @@
  * Pull-out moves the Selected Grain by the eased offset and fades the rest. It outlines the
  * Selected Grain's neighbours, and ray-casts from a point on the view to find the Grain drawn
  * there, for picking. A Slice plane cuts the Grains away on the side its normal points to, and
- * the Cap, a section of the grain-ID volume coloured per Grain, closes them on the plane.
+ * the Cap, the grain-ID volume on the plane coloured per Grain, closes them there; the Cap is
+ * hidden while the Grains are Exploded or pulled out, as they are no longer where it shows them.
  */
 import {
   AmbientLight,
@@ -93,6 +94,11 @@ const WHITE = new Color(1, 1, 1);
  */
 const OUTLINE_CREASE_DEG = 40;
 const OUTLINE_COLOUR = 0xffffff;
+/**
+ * The Cap is the unmoved grain-ID volume, so it is hidden while the Grains are moved off it: while
+ * the eased Explode amount, or the eased Pull-out in bounding radii, is above this.
+ */
+const CAP_HIDDEN_ABOVE_REL = 0.005;
 
 export function createViewer(renderer: FrameRenderer): Viewer {
   const scene = new Scene();
@@ -236,7 +242,8 @@ export function createViewer(renderer: FrameRenderer): Viewer {
     const normal = new Vector3(...plane.normal).normalize();
     clippingPlane.set(normal.clone().negate(), normal.dot(centreUm) + plane.offsetRel * radiusUm);
     grainMaterial.clippingPlanes = [clippingPlane];
-    cap.visible = true;
+    const pullOutRel = Math.hypot(...view.easedPullOutOffsetUm) / radiusUm;
+    cap.visible = view.easedExplodeAmount <= CAP_HIDDEN_ABOVE_REL && pullOutRel <= CAP_HIDDEN_ABOVE_REL;
     if (
       shownCap !== null &&
       shownCap.colourMode === view.colourMode &&
