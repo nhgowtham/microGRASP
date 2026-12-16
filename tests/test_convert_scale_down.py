@@ -13,8 +13,9 @@ from typing import Any
 
 import numpy as np
 import pytest
+from bundle_reading import grain, open_bundle
 from micrograsp.convert import convert
-from test_convert_dream3d import grain, open_bundle, write_dream3d_6x
+from test_convert_dream3d import write_dream3d_6x
 
 
 @pytest.fixture(scope="module")

@@ -5,7 +5,6 @@ layout. Expected quaternions and IPF colours are the damask and orix reference v
 pinned in test_convert_dream3d.py for Bunge Euler (0.5, 1.0, 1.5) rad.
 """
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +12,7 @@ import h5py  # pyright: ignore[reportMissingTypeStubs]
 import numpy as np
 import numpy.typing as npt
 import pytest
-import zstandard
+from bundle_reading import grain, open_bundle
 from micrograsp.convert import convert
 
 EXAMPLES = Path(__file__).parents[1] / "examples" / "hdf5"
@@ -22,24 +21,6 @@ EXAMPLE_MAPPING = EXAMPLES / "synthetic_lab_10x8x6.mapping.toml"
 
 # damask.Rotation.from_Euler_angles([0.5, 1.0, 1.5]).quaternion
 DAMASK_QUAT = [0.47415988, 0.42073549, -0.22984885, 0.73846026]
-
-
-def open_bundle(bundle_dir: Path) -> tuple[dict[str, Any], npt.NDArray[np.uint16]]:
-    """Read a Bundle's grain table document and its ID volume, as the viewer would."""
-    table: dict[str, Any] = json.loads((bundle_dir / "grains.json").read_text())
-    id_volume_meta = table["metadata"]["id_volume"]
-    raw = zstandard.ZstdDecompressor().decompress(
-        (bundle_dir / id_volume_meta["file"]).read_bytes()
-    )
-    shape_zyx: list[int] = id_volume_meta["shape_zyx"]
-    ids = np.frombuffer(raw, dtype=np.dtype("<u2")).reshape(shape_zyx)
-    return table, ids
-
-
-def grain(table: dict[str, Any], grain_id: int) -> dict[str, Any]:
-    """Return the grain-table entry with this ID."""
-    (entry,) = [g for g in table["grains"] if g["id"] == grain_id]
-    return entry
 
 
 @pytest.fixture(scope="module")

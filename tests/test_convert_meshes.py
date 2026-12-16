@@ -13,6 +13,7 @@ import meshoptimizer  # pyright: ignore[reportMissingTypeStubs]
 import numpy as np
 import numpy.typing as npt
 import pytest
+from bundle_reading import grain
 from micrograsp.convert import convert
 from vtkmodules import vtkFiltersCore
 
@@ -59,12 +60,6 @@ def read_glb_meshes(
         triangles = decode(primitive["indices"]).reshape(-1, 3)
         meshes[mesh["extras"]["grain_id"]] = (positions, triangles)
     return meshes
-
-
-def grain(table: dict[str, Any], grain_id: int) -> dict[str, Any]:
-    """Return the grain-table entry with this ID."""
-    (entry,) = [g for g in table["grains"] if g["id"] == grain_id]
-    return entry
 
 
 @pytest.fixture(scope="module", params=["surface nets", "marching cubes"])

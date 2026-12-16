@@ -15,8 +15,8 @@ from typing import Any
 import h5py  # pyright: ignore[reportMissingTypeStubs]
 import numpy as np
 import pytest
+from bundle_reading import grain, open_bundle
 from micrograsp.convert import convert
-from test_convert_dream3d import grain, open_bundle
 
 EXAMPLES = Path(__file__).parents[1] / "examples" / "damask"
 GEOMETRY = EXAMPLES / "shared_materials_12x10x8.vti"

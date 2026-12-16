@@ -17,8 +17,8 @@ from typing import Any
 
 import numpy as np
 import pytest
+from bundle_reading import grain, open_bundle
 from micrograsp.convert import convert
-from test_convert_dream3d import grain, open_bundle
 
 EXAMPLES = Path(__file__).parents[1] / "examples" / "neper"
 
