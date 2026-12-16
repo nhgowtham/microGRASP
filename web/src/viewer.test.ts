@@ -4,7 +4,7 @@
 // renderer is a fake that records what it was asked to draw.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BatchedMesh, Color, SRGBColorSpace, Scene, type Camera, type Object3D } from "three";
+import { BatchedMesh, Color, Mesh, SRGBColorSpace, Scene, type Camera, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import { loadBundleFromFiles } from "./bundle";
 import { createSession } from "./session";
@@ -158,3 +158,99 @@ describe("the viewer", () => {
     expect(pixelRatio()).toBe(1.5);
   });
 });
+
+/** The batched mesh of Grains in the last frame drawn. */
+function grainBatch(frames: { scene: Object3D }[]): BatchedMesh | undefined {
+  let batch: BatchedMesh | undefined;
+  frames.at(-1)?.scene.traverse((object) => {
+    if (object instanceof BatchedMesh) {
+      batch = object;
+    }
+  });
+  return batch;
+}
+
+describe("picking in the viewer", () => {
+  it("finds the Grain drawn at a point on the view, and none over the background", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    viewer.show(bundle);
+    viewer.render(createSession().view, 800, 600);
+
+    const atCentre = viewer.grainAt({ xRel: 0.5, yRel: 0.5 });
+
+    expect(bundle.grains.map(({ id }) => id)).toContain(atCentre);
+    expect(viewer.grainAt({ xRel: 0.02, yRel: 0.02 })).toBeNull();
+  });
+
+  it("finds no Grain before a Bundle is shown", () => {
+    const { renderer } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    viewer.render(createSession().view, 800, 600);
+
+    expect(viewer.grainAt({ xRel: 0.5, yRel: 0.5 })).toBeNull();
+  });
+
+  it("draws the Highlighted and the Selected Grain lighter than their colour", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    const lightness = (instance: number): number => {
+      const colour = grainBatch(frames)?.getColorAt(instance, new Color()) ?? new Color();
+      return colour.r + colour.g + colour.b;
+    };
+    viewer.render(session.view, 800, 600);
+    const [first, second] = [lightness(0), lightness(1)];
+    const [firstId, secondId] = bundle.grains.map(({ id }) => id);
+
+    session.run({ type: "highlightGrain", grainId: firstId ?? null });
+    session.run({ type: "selectGrain", grainId: secondId ?? null });
+    viewer.render(session.view, 800, 600);
+
+    expect(lightness(0)).toBeGreaterThan(first);
+    expect(lightness(1)).toBeGreaterThan(second);
+
+    session.run({ type: "highlightGrain", grainId: null });
+    session.run({ type: "selectGrain", grainId: null });
+    viewer.render(session.view, 800, 600);
+
+    expect(lightness(0)).toBeCloseTo(first, 6);
+    expect(lightness(1)).toBeCloseTo(second, 6);
+  });
+
+  it("shows a 3D cursor on the Grain under the cursor, only while there is one", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer, frames } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    const cursors = (): Mesh[] => {
+      const found: Mesh[] = [];
+      frames.at(-1)?.scene.traverse((object) => {
+        if (object.name === "cursor" && object instanceof Mesh && object.visible) {
+          found.push(object);
+        }
+      });
+      return found;
+    };
+
+    viewer.render(session.view, 800, 600);
+    expect(cursors()).toEqual([]);
+
+    session.view.cursor = { xRel: 0.5, yRel: 0.5 };
+    viewer.render(session.view, 800, 600);
+    const [cursor] = cursors();
+
+    // On the surface of the Microstructure, so within its bounding sphere and nearer the camera
+    // than its centre (see the first test for the fixture's box).
+    const centreUm = [17, 9.5, 14];
+    const position = cursor?.position.toArray() ?? [];
+    const fromCentre = Math.hypot(...position.map((value, axis) => value - (centreUm[axis] ?? 0)));
+    expect(fromCentre).toBeGreaterThan(0);
+    expect(fromCentre).toBeLessThan(Math.hypot(24, 25, 24) / 2);
+  });
+});
+

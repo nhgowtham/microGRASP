@@ -547,3 +547,21 @@ write(
     30,
   ),
 );
+
+// Pick. A pointing hand, still, then moved to the presenter's right by a third of the image
+// height, held, then pinched where it stopped.
+const pointThenPinch = (moveDx: number, seed: number) =>
+  oneHand(
+    [
+      [null, 100],
+      ["point", 500],
+      ["point", 400, { dx: moveDx }],
+      ["point", 300],
+      ["pinch", 400],
+      ["openPalm", 400],
+    ],
+    seed,
+  );
+write("pick-point-and-pinch.json", pointThenPinch(-0.33, 41));
+// The same, without the move: the pinch is made where the hand started.
+write("pick-pinch-in-place.json", pointThenPinch(0, 42));

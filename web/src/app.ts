@@ -58,8 +58,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     status.textContent = strings.webglUnavailable(String(error));
     return;
   }
-  const session = createSession();
   const viewer = createViewer(renderer);
+  const session = createSession({ grainAt: (point) => viewer.grainAt(point) });
   const legend = createLegend();
   const hud = createHud(legend.element);
   hud.showMode(session.view.mode);
@@ -143,7 +143,12 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     session.handleMouse({ kind: "pointerDown", xPx: event.clientX, yPx: event.clientY });
   });
   canvas.addEventListener("pointermove", (event) => {
-    session.handleMouse({ kind: "pointerMove", xPx: event.clientX, yPx: event.clientY });
+    const box = canvas.getBoundingClientRect();
+    const at = {
+      xRel: (event.clientX - box.left) / Math.max(box.width, 1),
+      yRel: (event.clientY - box.top) / Math.max(box.height, 1),
+    };
+    session.handleMouse({ kind: "pointerMove", xPx: event.clientX, yPx: event.clientY, at });
   });
   canvas.addEventListener("pointerup", () => session.handleMouse({ kind: "pointerUp" }));
   canvas.addEventListener(
