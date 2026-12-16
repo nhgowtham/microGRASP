@@ -117,16 +117,22 @@ describe("a pinch-and-drag in Pick Mode", () => {
 });
 
 describe("a pinch-and-drag let go straight into a V-sign", () => {
-  it("switches the Mode, puts the dragged Grain back and keeps it selected", () => {
+  it("switches the Mode, puts the dragged Grain back where the pinch began and keeps it selected", () => {
     // pick-pinch-drag-then-v-sign.json: as pick-pinch-and-drag.json, but the pinch goes
-    // straight into a V-sign at 2400 ms.
-    const steps = replayFixture("pick-pinch-drag-then-v-sign.json");
+    // straight into a V-sign at 2400 ms. Grain 7 is already selected and pulled out.
+    const session = sessionInPick();
+    session.run({ type: "selectGrain", grainId: GRAIN_AT_RIGHT });
+    session.run({ type: "pullOut", offsetUm: [3, -2, 5] });
+
+    const steps = replayFixture("pick-pinch-drag-then-v-sign.json", session);
     const last = steps.at(-1)?.view;
 
-    expect(length(steps.find((step) => step.timeMs >= 2300)?.view.pullOutOffsetUm ?? [])).toBeGreaterThan(0);
+    const dragged = steps.find((step) => step.timeMs >= 2300)?.view.pullOutOffsetUm ?? [];
+    const start = [3, -2, 5];
+    expect(length(dragged.map((value, axis) => value - (start[axis] ?? NaN)))).toBeGreaterThan(0.3 * RADIUS_UM);
     expect(last?.mode).toBe("slice");
     expect(last?.selectedGrainId).toBe(GRAIN_AT_RIGHT);
-    expect(last?.pullOutOffsetUm).toEqual([0, 0, 0]);
+    expect(last?.pullOutOffsetUm).toEqual([3, -2, 5]);
   });
 });
 

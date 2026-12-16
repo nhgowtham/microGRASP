@@ -389,6 +389,28 @@ describe("Explode and Pull-out in the viewer", () => {
     expect(alphaOf(frames, 0)).toBeCloseTo(1, 4);
   });
 
+  it("picks a pulled-out Grain where it is drawn, not where it was", async () => {
+    const bundle = await fixtureBundle();
+    const { renderer } = recordingRenderer();
+    const viewer = createViewer(renderer);
+    const session = createSession();
+    viewer.show(bundle);
+    viewer.render(session.view, 800, 600);
+    const atCentre = viewer.grainAt({ xRel: 0.5, yRel: 0.5 });
+
+    // Pull it out by 0.8 radii along the isometric camera's right, (-1, 1, 0) / √2: at the
+    // Microstructure's centre the view is about 1.26 radii wide each side of the middle, so it
+    // moves about a third of the view's width to the right.
+    const offsetRel = 0.8 * viewer.radiusUm();
+    session.run({ type: "selectGrain", grainId: atCentre });
+    session.run({ type: "pullOut", offsetUm: [-offsetRel / Math.SQRT2, offsetRel / Math.SQRT2, 0] });
+    session.tick(5);
+    viewer.render(session.view, 800, 600);
+
+    expect(viewer.grainAt({ xRel: 0.5, yRel: 0.5 })).not.toBe(atCentre);
+    expect(viewer.grainAt({ xRel: 0.82, yRel: 0.5 })).toBe(atCentre);
+  });
+
   it("tells the Session the Microstructure's radius, to scale a drag", async () => {
     const viewer = createViewer(recordingRenderer().renderer);
 
