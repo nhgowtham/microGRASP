@@ -2,8 +2,8 @@
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
  * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
- * of each hand frame from the tracker and the Pose each of them holds, and freezes the view
- * while a fist is held.
+ * of each hand frame from the tracker and the Pose each of them holds, freezes the view
+ * while a fist is held, and takes a snapshot on a thumbs-up or the S key.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
@@ -45,7 +45,9 @@ export type Command =
   | { type: "setSlicePlane"; plane: SlicePlane | null }
   /** Hold the view as it is while a fist is held, and let it go again. */
   | { type: "freeze" }
-  | { type: "unfreeze" };
+  | { type: "unfreeze" }
+  /** Save a picture of the view as it is; changes no view state. */
+  | { type: "snapshot" };
 
 /** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
 export type Mode = "navigate" | "pick" | "slice";
@@ -91,7 +93,8 @@ export interface Session {
   /**
    * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
-   * time, unfreeze when the last held fist is released.
+   * time, unfreeze when the last held fist is released, and snapshot once when a thumbs-up has
+   * been held for the dwell time (in any Mode; holding it longer takes no more).
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -117,6 +120,7 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
   c: { type: "nextColourMode" },
   ArrowRight: { type: "nextMicrostructure" },
   ArrowLeft: { type: "previousMicrostructure" },
+  s: { type: "snapshot" },
 };
 
 /**
@@ -153,6 +157,7 @@ export function createSession(): Session {
   };
   const poseTracker = createPoseTracker();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
+  let thumbsUpWasHeld = false;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -197,6 +202,8 @@ export function createSession(): Session {
         return;
       case "unfreeze":
         view.frozen = false;
+        return;
+      case "snapshot":
         return;
     }
   }
@@ -252,13 +259,18 @@ export function createSession(): Session {
         view.hands.presenter,
       );
       view.poses = presenterPoses;
+      const commands: Command[] = [];
       const fistHeld = heldPoses.includes("fist");
-      if (fistHeld === view.frozen) {
-        return [];
+      if (fistHeld !== view.frozen) {
+        commands.push({ type: fistHeld ? "freeze" : "unfreeze" });
       }
-      const command: Command = { type: fistHeld ? "freeze" : "unfreeze" };
-      apply(command);
-      return [command];
+      const thumbsUpHeld = heldPoses.includes("thumbsUp");
+      if (thumbsUpHeld && !thumbsUpWasHeld) {
+        commands.push({ type: "snapshot" });
+      }
+      thumbsUpWasHeld = thumbsUpHeld;
+      commands.forEach(apply);
+      return commands;
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);

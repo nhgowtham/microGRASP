@@ -20,6 +20,10 @@ function recordingRenderer(cameraXs: number[]): AppDependencies["createRenderer"
     render: (_scene, camera: Camera) => {
       cameraXs.push(camera.position.x);
     },
+    getPixelRatio: () => 1,
+    setPixelRatio: () => undefined,
+    setClearAlpha: () => undefined,
+    toPng: () => Promise.resolve(new Blob([], { type: "image/png" })),
   });
 }
 

@@ -16,7 +16,14 @@ const fixtureFetch: typeof fetch = (input) => {
 
 /** No WebGL in tests: a renderer that draws nothing. */
 const pageDependencies = (overrides: Partial<AppDependencies> = {}): AppDependencies => ({
-  createRenderer: () => ({ setSize: () => undefined, render: () => undefined }),
+  createRenderer: () => ({
+    setSize: () => undefined,
+    render: () => undefined,
+    getPixelRatio: () => 1,
+    setPixelRatio: () => undefined,
+    setClearAlpha: () => undefined,
+    toPng: () => Promise.resolve(new Blob([], { type: "image/png" })),
+  }),
   search: "",
   ...overrides,
 });
