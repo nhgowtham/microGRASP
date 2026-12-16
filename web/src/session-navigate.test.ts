@@ -154,6 +154,10 @@ describe("two open hands in Navigate", () => {
     expect(cameraAt(steps, 2700).distanceRel).toBeCloseTo(cameraAt(steps, 600).distanceRel, 1);
   });
 
+  it("does not zoom while both hands are held still, before they spread", () => {
+    expect(zoomBetween(0, 600)).toBe(1);
+  });
+
   it("does not orbit while zooming", () => {
     expect(steps.flatMap(({ commands }) => commands).some((c) => c.type === "orbit")).toBe(false);
   });
