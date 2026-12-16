@@ -7,6 +7,7 @@
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
+import { createNavigator } from "./navigate";
 import { createPoseTracker, type Pose } from "./poses";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
@@ -152,6 +153,7 @@ export function createSession(): Session {
     frozen: false,
   };
   const poseTracker = createPoseTracker();
+  const navigator = createNavigator();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
@@ -246,19 +248,21 @@ export function createSession(): Session {
     run: apply,
     handleHands(frame) {
       view.hands = presenterHands(frame);
-      const { presenterPoses, heldPoses } = poseTracker.update(
-        frame.timeMs,
-        frame.imageAspect,
-        view.hands.presenter,
-      );
-      view.poses = presenterPoses;
-      const fistHeld = heldPoses.includes("fist");
-      if (fistHeld === view.frozen) {
-        return [];
+      const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);
+      view.poses = update.presenterPoses;
+      const commands: Command[] = [];
+      const fistHeld = update.heldPoses.includes("fist");
+      if (fistHeld !== view.frozen) {
+        commands.push({ type: fistHeld ? "freeze" : "unfreeze" });
       }
-      const command: Command = { type: fistHeld ? "freeze" : "unfreeze" };
-      apply(command);
-      return [command];
+      commands.forEach(apply);
+      const navigating = view.mode === "navigate" && !view.frozen;
+      const hands = navigating
+        ? update.presenterHands.map(({ id, smoothed }, i) => ({ id, smoothed, pose: update.presenterPoses[i] ?? null }))
+        : [];
+      const moves = navigator.update(frame.timeMs, frame.imageAspect, hands);
+      moves.forEach(apply);
+      return [...commands, ...moves];
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);

@@ -93,13 +93,16 @@ describe("replaying a committed recording through the Session", () => {
     expect(recording.misfires).toEqual([{ timeMs: 233.33 }]);
   });
 
-  it("recognises the presenter's open hand as an open palm once held, which triggers nothing", () => {
+  it("recognises the presenter's open hand as an open palm once held, which then only orbits", () => {
     const steps = replay(recording, createSession());
 
     // The open hand appears at 0 ms; the Pose counts only after the dwell of about 150 ms.
     expect(steps[2]?.view.poses).toEqual([null]);
     expect(steps[9]?.view.poses).toEqual(["openPalm"]);
-    expect(steps.flatMap(({ commands }) => commands)).toEqual([]);
+    // It moves right in the camera image, the presenter's left: the camera orbits right.
+    const commands = steps.flatMap(({ commands }) => commands);
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.every((c) => c.type === "orbit" && c.deltaAzimuthRad > 0)).toBe(true);
     expect(steps.some(({ view }) => view.frozen)).toBe(false);
   });
 

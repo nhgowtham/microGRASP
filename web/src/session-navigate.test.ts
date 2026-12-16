@@ -1,0 +1,74 @@
+// @vitest-environment node
+/// <reference types="node" />
+// Session seam: recorded hand frames in Navigate Mode are replayed; the Commands and the camera
+// come out.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parseRecording, replay, type ReplayStep } from "./rehearsal";
+import { createSession, type Command } from "./session";
+
+function replayFixture(name: string): ReplayStep[] {
+  const path = fileURLToPath(new URL(`../../tests/fixtures/hands/${name}`, import.meta.url));
+  return replay(parseRecording(readFileSync(path, "utf8")), createSession());
+}
+
+/** The camera as shown at the first step at or after timeMs. */
+function cameraAt(steps: ReplayStep[], timeMs: number) {
+  const step = steps.find((s) => s.timeMs >= timeMs) ?? steps[steps.length - 1];
+  if (step === undefined) {
+    throw new Error("empty replay");
+  }
+  return step.view.camera;
+}
+
+/** The orbit Commands of the steps from fromMs up to toMs, summed. */
+function orbitBetween(steps: ReplayStep[], fromMs: number, toMs: number) {
+  const orbits = steps
+    .filter(({ timeMs }) => timeMs >= fromMs && timeMs < toMs)
+    .flatMap(({ commands }) => commands)
+    .filter((c): c is Extract<Command, { type: "orbit" }> => c.type === "orbit");
+  return {
+    azimuthRad: orbits.reduce((sum, c) => sum + c.deltaAzimuthRad, 0),
+    polarRad: orbits.reduce((sum, c) => sum + c.deltaPolarRad, 0),
+  };
+}
+
+const DEG = Math.PI / 180;
+
+describe("moving an open hand in Navigate", () => {
+  // navigate-orbit.json: open palm from 100 ms; moved to the presenter's right by a third of
+  // the image height from 600 to 1100 ms, held, moved up by a fifth of it from 1400 to 1800 ms.
+  const steps = replayFixture("navigate-orbit.json");
+
+  it("orbits the camera left when the hand moves to the presenter's right, like dragging right", () => {
+    const right = orbitBetween(steps, 600, 1400);
+
+    // Like a mouse drag to the right: the Microstructure turns right, the camera goes left.
+    expect(right.azimuthRad).toBeLessThan(-30 * DEG);
+    expect(right.azimuthRad).toBeGreaterThan(-150 * DEG);
+    expect(Math.abs(right.polarRad)).toBeLessThan(3 * DEG);
+  });
+
+  it("orbits the camera down when the hand moves up, like dragging up", () => {
+    const up = orbitBetween(steps, 1400, 2200);
+
+    expect(up.polarRad).toBeGreaterThan(20 * DEG);
+    expect(up.polarRad).toBeLessThan(90 * DEG);
+    expect(Math.abs(up.azimuthRad)).toBeLessThan(3 * DEG);
+  });
+
+  it("does not move the camera before the open palm is held or while it is held still", () => {
+    expect(orbitBetween(steps, 0, 600)).toEqual({ azimuthRad: 0, polarRad: 0 });
+  });
+
+  it("eases the camera after the Commands: it lags during the move and catches up after", () => {
+    const start = cameraAt(steps, 0).azimuthRad;
+    const sentByMidway = orbitBetween(steps, 0, 850).azimuthRad;
+    const sentByEnd = orbitBetween(steps, 0, 1400).azimuthRad;
+
+    // The camera turns towards negative azimuths, so lagging behind means staying above.
+    expect(cameraAt(steps, 850).azimuthRad - start).toBeGreaterThan(sentByMidway + 2 * DEG);
+    expect(cameraAt(steps, 1400).azimuthRad - start).toBeCloseTo(sentByEnd, 1);
+  });
+});

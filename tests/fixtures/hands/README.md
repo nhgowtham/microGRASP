@@ -18,8 +18,8 @@ time.
 
 Keep recordings short (a few seconds): they are test fixtures.
 
-The `pose-*.json`, `passing-through-poses.json` and `fist-with-dropout.json` recordings are
-synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
+The `pose-*.json`, `passing-through-poses.json`, `fist-with-dropout.json` and `navigate-*.json`
+recordings are synthetic. To change them, edit `make-synthetic-poses.ts` and run, from the repository root:
 
 ```sh
 node tests/fixtures/hands/make-synthetic-poses.ts
@@ -67,3 +67,4 @@ A UTF-8 JSON object:
 | `pose-open-palm.json` | No hand (0–100 ms), open palm (100–900 ms), no hand (900–1100 ms). | Synthetic, as above. |
 | `passing-through-poses.json` | A relaxed hand (fingers half bent: no Pose) passing through fist, open palm, point, V-sign, pinch and thumbs up, each for 3 frames (about 100 ms) with 400 ms of relaxed hand between. | Synthetic, as above. |
 | `fist-with-dropout.json` | Open palm, then a fist from 400 ms to about 1267 ms, during which the tracker loses the hand for two frames (800–867 ms), then open palm. | Synthetic, as above. |
+| `navigate-orbit.json` | 30 fps, 16:9: an open palm from 100 ms, held still to 600 ms, moved to the presenter's right (image left) by a third of the image height from 600 to 1100 ms, held, moved up by a fifth of the image height from 1400 to 1800 ms, held to 2100 ms. | Synthetic, as above. |
