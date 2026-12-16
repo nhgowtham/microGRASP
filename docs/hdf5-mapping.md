@@ -6,7 +6,7 @@ nf-HEDM, DCT and other lab voxel maps arrive as HDF5 files whose layout differs 
 micrograsp convert scan_042.h5 --mapping our_lab.mapping.toml
 ```
 
-This writes `scan_042.bundle` next to the HDF5 file. In Python: `convert(source, bundle_dir, mapping=mapping_path)`.
+This writes `scan_042.bundle` next to the HDF5 file. In Python: `convert(source, bundle_dir, mapping_path=mapping_path)`.
 
 ## Example
 

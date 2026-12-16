@@ -14,17 +14,17 @@ from micrograsp.scale import ScaleDown, scale_down
 GRAIN_TABLE = "grains.json"
 
 
-def describe(path: Path, mapping: Path | None = None) -> str:
+def describe(path: Path, mapping_path: Path | None = None) -> str:
     """Summarise a raw file or a Bundle (folder or .zip): grain count, size, phases, scaling down.
 
     A raw file is read with the reader `micrograsp convert` would use, and the scaling down that
     conversion would apply is reported; a Bundle reports the scaling down recorded in it.
     """
-    if mapping is None and is_bundle(path):
+    if mapping_path is None and is_bundle(path):
         return _describe_bundle(path, read_grain_table(path))
     if path.is_dir():
         raise ValueError(f"{path}: not a Bundle (it holds no {GRAIN_TABLE})")
-    grain_map = read_microstructure(path, mapping)
+    grain_map = read_microstructure(path, mapping_path)
     _, scaled_down = scale_down(grain_map)
     counts = Counter(int(phase) for phase in grain_map.phases)
     return "\n".join(

@@ -38,10 +38,10 @@ def test_convert_reads_a_lab_hdf5_file_through_its_mapping_file(tmp_path: Path) 
     examples = Path(__file__).parents[1] / "examples" / "hdf5"
     source = tmp_path / "scan.h5"
     shutil.copy(examples / "synthetic_lab_10x8x6.h5", source)
-    mapping = examples / "synthetic_lab_10x8x6.mapping.toml"
+    mapping_path = examples / "synthetic_lab_10x8x6.mapping.toml"
 
     result = subprocess.run(
-        [command, "convert", source, "--mapping", mapping], capture_output=True, text=True
+        [command, "convert", source, "--mapping", mapping_path], capture_output=True, text=True
     )
 
     assert result.returncode == 0, result.stderr
@@ -53,15 +53,15 @@ def test_convert_reports_a_dataset_the_mapping_file_names_but_the_file_lacks(
 ) -> None:
     command = Path(sys.executable).parent / "micrograsp"
     examples = Path(__file__).parents[1] / "examples" / "hdf5"
-    mapping = tmp_path / "lab.mapping.toml"
-    mapping.write_text(
+    mapping_path = tmp_path / "lab.mapping.toml"
+    mapping_path.write_text(
         (examples / "synthetic_lab_10x8x6.mapping.toml")
         .read_text()
         .replace("/scan/grains/phase", "/scan/grains/phase_id")
     )
 
     result = subprocess.run(
-        [command, "convert", examples / "synthetic_lab_10x8x6.h5", "--mapping", mapping],
+        [command, "convert", examples / "synthetic_lab_10x8x6.h5", "--mapping", mapping_path],
         capture_output=True,
         text=True,
     )
