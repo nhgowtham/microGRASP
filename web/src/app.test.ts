@@ -134,6 +134,53 @@ describe("mountApp", () => {
   });
 });
 
+describe("the published site", () => {
+  it("opens the curated Gallery and steps through every entry, back round to the first", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    // The site serves web/public/ at its root, so gallery/gallery.json is web/public/gallery/.
+    const fetchFile: typeof fetch = (input) =>
+      Promise.resolve(new Response(new Uint8Array(readFileSync(resolve("public", String(input))))));
+    const status = () => root.querySelector("[role=status]")?.textContent;
+
+    mountApp(root, pageDependencies({ galleryUrl: "gallery/gallery.json", fetchFile }));
+
+    const seen: string[] = [];
+    for (let position = 1; position <= 6; position += 1) {
+      await expect.poll(status, { timeout: 5000 }).toMatch(new RegExp(`\\(${position} of 6;`));
+      seen.push(status()?.split(" (")[0] ?? "");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    }
+    await expect.poll(status, { timeout: 5000 }).toMatch(/\(1 of 6;/);
+    expect(seen).toEqual([
+      "neper_equiaxed_n120.tesr",
+      "neper_elongated_n120.tesr",
+      "dream3d_single_phase.dream3d",
+      "dream3d_dual_phase.dream3d",
+      "damask_voronoi_random.vti",
+      "damask_voronoi_rolling.vti",
+    ]);
+    root.remove();
+  }, 30_000);
+
+  it("opens ?bundle= instead of the curated Gallery when the link names one", async () => {
+    const root = document.createElement("div");
+    const fetched: string[] = [];
+    const fetchFile: typeof fetch = (input) => {
+      fetched.push(String(input));
+      return fixtureFetch(input);
+    };
+
+    mountApp(
+      root,
+      pageDependencies({ galleryUrl: "gallery/gallery.json", search: "?bundle=talk/cubic.bundle", fetchFile }),
+    );
+
+    await expect.poll(() => root.querySelector("[role=status]")?.textContent).toMatch(/dream3d$/);
+    expect(fetched).not.toContain("gallery/gallery.json");
+  });
+});
+
 describe("the legend", () => {
   it("follows the colour-mode key through all five modes, with the IPF key always shown", async () => {
     const root = document.createElement("div");

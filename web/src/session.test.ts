@@ -19,6 +19,10 @@ describe("a new Session", () => {
     expect(session.view.camera.polarRad).toBeCloseTo(ISOMETRIC_POLAR_RAD, 12);
     expect(session.view.camera.distanceRel).toBe(3);
   });
+
+  it("starts in Navigate Mode", () => {
+    expect(createSession().view.mode).toBe("navigate");
+  });
 });
 
 describe("mouse drag", () => {

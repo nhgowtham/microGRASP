@@ -42,6 +42,9 @@ export type Command =
   | { type: "pullOut"; offsetUm: [number, number, number] }
   | { type: "setSlicePlane"; plane: SlicePlane | null };
 
+/** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
+export type Mode = "navigate" | "pick" | "slice";
+
 /**
  * An orbit camera around the Microstructure's centre, with the sample z axis up: the azimuth is
  * measured in the x-y plane from x, the polar angle from z, and the distance in multiples of
@@ -54,6 +57,7 @@ export interface CameraState {
 }
 
 export interface ViewState {
+  mode: Mode;
   /** The camera as shown now, damped towards where the Commands sent it. */
   camera: CameraState;
   /** How the Grains are coloured. */
@@ -75,8 +79,11 @@ export interface Session {
   handleKey(input: KeyInput): Command[];
   /** Apply one Command, whatever input it came from. */
   run(command: Command): void;
-  /** Take one hand frame from the tracker, keeping only its Presenter hands. */
-  handleHands(frame: HandFrame): void;
+  /**
+   * Take one hand frame from the tracker, keeping only its Presenter hands, and return the
+   * Commands it triggered (already applied); none yet, until the gesture engine reads Poses.
+   */
+  handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -104,9 +111,9 @@ const KEY_COMMANDS: Partial<Record<string, Command>> = {
 
 /**
  * The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. The
- * camera, colour mode and tracked hands carry over.
+ * Mode, camera, colour mode and tracked hands carry over.
  */
-function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode" | "hands"> {
+function grainViewOfNewMicrostructure(): Omit<ViewState, "mode" | "camera" | "colourMode" | "hands"> {
   return {
     highlightedGrainId: null,
     selectedGrainId: null,
@@ -123,6 +130,7 @@ function clamp(value: number, min: number, max: number): number {
 export function createSession(): Session {
   const goal = isometricCamera();
   const view: ViewState = {
+    mode: "navigate",
     camera: isometricCamera(),
     colourMode: "ipfZ",
     ...grainViewOfNewMicrostructure(),
@@ -216,6 +224,7 @@ export function createSession(): Session {
     run: apply,
     handleHands(frame) {
       view.hands = presenterHands(frame);
+      return [];
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);
