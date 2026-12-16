@@ -45,7 +45,9 @@ def read_damask_result(path: Path) -> GrainMap:
     file: Any
     with h5py.File(path, "r") as file:
         if "DADF5_version_major" not in file.attrs:
-            raise ValueError(f"{path}: not a DAMASK result (DADF5) file")
+            raise ValueError(
+                f"{path}: not a DAMASK result (DADF5) file; a lab HDF5 file needs a mapping file"
+            )
         setup: Any = file.get("setup", {})
         geometry_names = [str(name) for name in setup if str(name).endswith(".vti")]
         if len(geometry_names) != 1 or "material.yaml" not in setup:

@@ -146,7 +146,7 @@ def test_a_hdf5_file_that_is_not_a_dadf5_result_is_refused(tmp_path: Path) -> No
     with h5py.File(tmp_path / "other.hdf5", "w") as f:
         f.create_dataset("ids", data=np.ones((2, 2, 2)))
 
-    with pytest.raises(ValueError, match="not a DAMASK result"):
+    with pytest.raises(ValueError, match="not a DAMASK result.*needs a mapping file"):
         convert(tmp_path / "other.hdf5", tmp_path / "bundle")
 
 
