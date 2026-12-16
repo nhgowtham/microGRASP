@@ -1,8 +1,9 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
- * three.js, so it can be tested by replaying input. This first slice handles mouse orbit and
- * zoom; hand frames from the tracker arrive here later.
+ * three.js, so it can be tested by replaying input. This slice handles mouse orbit and zoom, and
+ * keeps the Presenter hands of each hand frame from the tracker.
  */
+import { presenterHands, type HandFrame, type Hands } from "./hands";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
 export type MouseInput =
@@ -30,12 +31,16 @@ export interface CameraState {
 export interface ViewState {
   /** The camera as shown now, damped towards where the Commands sent it. */
   camera: CameraState;
+  /** The hands of the latest hand frame: Presenter hands, and ignored ones to mark. */
+  hands: Hands;
 }
 
 export interface Session {
   readonly view: ViewState;
   /** Handle one mouse input and return the Commands it triggered (already applied). */
   handleMouse(input: MouseInput): Command[];
+  /** Take one hand frame from the tracker, keeping only its Presenter hands. */
+  handleHands(frame: HandFrame): void;
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -59,7 +64,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export function createSession(): Session {
   const goal = isometricCamera();
-  const view: ViewState = { camera: isometricCamera() };
+  const view: ViewState = { camera: isometricCamera(), hands: { presenter: [], ignored: [] } };
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
@@ -108,6 +113,9 @@ export function createSession(): Session {
       const commands = commandsFor(input);
       commands.forEach(apply);
       return commands;
+    },
+    handleHands(frame) {
+      view.hands = presenterHands(frame);
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);

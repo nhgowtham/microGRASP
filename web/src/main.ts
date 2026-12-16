@@ -17,4 +17,6 @@ mountApp(root, {
     };
   },
   search: window.location.search,
+  // Loaded on demand, so the page and the mouse work before MediaPipe has downloaded.
+  startTracker: async (onFrame) => (await import("./tracker")).startTracker(onFrame),
 });

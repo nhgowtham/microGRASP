@@ -1,5 +1,7 @@
 import { BundleError, loadBundleFromFiles, loadBundleFromUrl, type Bundle } from "./bundle";
-import { createSession } from "./session";
+import { TrackerError, type HandFrame } from "./hands";
+import { createHandOverlay } from "./overlay";
+import { createSession, type Session } from "./session";
 import { strings } from "./strings";
 import { createViewer, type FrameRenderer } from "./viewer";
 
@@ -9,6 +11,11 @@ export interface AppDependencies {
   /** The page's query string; `?bundle=<url>` opens that Bundle on start. */
   search: string;
   fetchFile?: typeof fetch;
+  /**
+   * Start the webcam hand tracker, which calls onFrame with each hand frame; rejects with a
+   * TrackerError if it cannot start. Absent: no hand tracking.
+   */
+  startTracker?(onFrame: (frame: HandFrame) => void): Promise<void>;
 }
 
 /** Render the microGRASP page into `root`: a canvas that shows a dropped or linked Bundle. */
@@ -32,6 +39,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   }
   const session = createSession();
   const viewer = createViewer(renderer);
+  startHandTracking(root, session, dependencies.startTracker);
 
   async function open(name: string, load: () => Promise<Bundle>): Promise<void> {
     status.textContent = strings.loading(name);
@@ -86,6 +94,42 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Show the hand overlay and feed hand frames to the Session; say so if tracking cannot start. */
+function startHandTracking(
+  root: HTMLElement,
+  session: Session,
+  startTracker: AppDependencies["startTracker"],
+): void {
+  if (startTracker === undefined) {
+    return;
+  }
+  const overlay = createHandOverlay();
+  const cameraStatus = document.createElement("p");
+  cameraStatus.className = "camera-status";
+  cameraStatus.setAttribute("role", "alert");
+  root.append(overlay.element, cameraStatus);
+  startTracker((frame) => {
+    session.handleHands(frame);
+    overlay.draw(session.view.hands);
+  }).catch((error: unknown) => {
+    cameraStatus.textContent = trackerMessage(error);
+  });
+}
+
+function trackerMessage(error: unknown): string {
+  if (!(error instanceof TrackerError)) {
+    return strings.trackerFailed(String(error));
+  }
+  switch (error.failure) {
+    case "cameraRefused":
+      return strings.cameraRefused;
+    case "noCamera":
+      return strings.noCamera;
+    case "trackerFailed":
+      return strings.trackerFailed(error.detail);
+  }
 }
 
 /** The files among dropped entries, looking one level into dropped folders (a Bundle folder). */

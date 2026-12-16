@@ -12,5 +12,13 @@ export const strings = {
   bundleFetchFailed: (url: string, status: number) => `Could not download ${url} (HTTP ${status}).`,
   webglUnavailable: (reason: string) =>
     `This browser cannot draw 3D graphics (WebGL is not available): ${reason}`,
+  cameraRefused:
+    "Camera access was refused, so hand tracking is off. The mouse still works; allow the " +
+    "camera for this page and reload to use your hands.",
+  noCamera: "No camera was found, so hand tracking is off. The mouse still works.",
+  trackerFailed: (reason: string) =>
+    `Hand tracking could not start (${reason}). The mouse still works.`,
+  handIgnoredTooSmall: "Hand ignored: too far from the camera",
+  handIgnoredExtra: "Hand ignored: only two hands count",
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
 } as const;
