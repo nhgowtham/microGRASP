@@ -44,6 +44,7 @@ function twoMicrostructureGallery(): { fetchFile: typeof fetch; fetched: string[
   for (const name of ["a", "b"]) {
     table.metadata.source_file = `${name}.dream3d`;
     files[`talk/${name}.bundle/grains.json`] = JSON.stringify(table);
+    files[`talk/${name}.bundle/ids.bin`] = new Uint8Array(readFileSync(FIXTURE_DIR + "ids.bin"));
     files[`talk/${name}.bundle/scene.glb`] = new Uint8Array(readFileSync(FIXTURE_DIR + "scene.glb"));
   }
   const fetched: string[] = [];

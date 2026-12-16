@@ -42,7 +42,7 @@ describe("the Mode badge", () => {
 
 /** The fixture Bundle (one cubic phase), as the loader opens it. */
 async function fixtureBundle(): Promise<Bundle> {
-  const files = ["grains.json", "scene.glb"].map(
+  const files = ["grains.json", "ids.bin", "scene.glb"].map(
     (name) => new File([new Uint8Array(readFileSync(FIXTURE_DIR + name))], name),
   );
   return loadBundleFromFiles(files);

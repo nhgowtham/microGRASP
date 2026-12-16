@@ -9,6 +9,7 @@ export const strings = {
     `(up to version ${viewerVersion}). Open it in a newer microGRASP, or convert the source file ` +
     `again with this version.`,
   bundleFileMissing: (name: string) => `This is not a complete Bundle: ${name} is missing.`,
+  bundleFileDamaged: (name: string) => `This Bundle is damaged: ${name} does not match its grain table.`,
   bundleFetchFailed: (url: string, status: number) => `Could not download ${url} (HTTP ${status}).`,
   webglUnavailable: (reason: string) =>
     `This browser cannot draw 3D graphics (WebGL is not available): ${reason}`,

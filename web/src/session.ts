@@ -5,13 +5,15 @@
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
  * the S key, moves to the next Mode on a V-sign or the V key, in Navigate Mode orbits, spins
- * and zooms the camera with open hands, and in Pick Mode highlights the Grain under a pointing
- * finger or the mouse and selects it with a pinch or a click.
+ * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
+ * finger or the mouse and selects it with a pinch or a click, and in Slice Mode moves and
+ * tilts the Slice plane with an open palm.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
 import { createNavigator } from "./navigate";
 import { createPoseTracker, type Pose, type PoseUpdate } from "./poses";
+import { createSlicer } from "./slice";
 
 /** A point on the view, as fractions of its width from the left and its height from the top. */
 export interface ViewPoint {
@@ -121,9 +123,10 @@ export interface Session {
    * navigate.ts). In Pick while not frozen, a pointing finger moves the cursor and highlights
    * the Grain under it, and a pinch while the cursor is shown makes the Highlighted Grain (or
    * none, over the background) the Selected Grain;
-   * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. For
-   * MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made
-   * in that time acts only once released and made again. A pinch in Pick that goes straight
+   * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
+   * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
+   * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
+   * Pose made in that time acts only once released and made again. A pinch in Pick that goes straight
    * into a V-sign has its Pull-out put back to where it was when the pinch began.
    */
   handleHands(frame: HandFrame): Command[];
@@ -209,6 +212,7 @@ export function createSession(
   };
   const poseTracker = createPoseTracker();
   const navigator = createNavigator();
+  const slicer = createSlicer();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
   /** How far the mouse has moved since it was pressed, in pixels along x plus y. */
   let dragLengthPx = 0;
@@ -442,8 +446,8 @@ export function createSession(
       if (pinchStarts && view.mode === "pick" && view.selectedGrainId !== null) {
         pinchFromUm = view.pullOutOffsetUm;
       }
-      const navigating = view.mode === "navigate" && !view.frozen && frame.timeMs >= cooldownUntilMs;
-      const hands = navigating
+      const following = !view.frozen && frame.timeMs >= cooldownUntilMs;
+      const hands = following
         ? update.presenterHands.map(({ id, smoothed, shown }, i) => {
             // A held Pose outlasts its shape by the release dwell; a hand that has started to
             // change shape (a thumbs-up turns the whole hand) must not move the camera.
@@ -451,7 +455,10 @@ export function createSession(
             return { id, smoothed, pose: shown === pose && !deadIds.has(id) ? pose : null };
           })
         : [];
-      const moves = navigator.update(frame.timeMs, frame.imageAspect, hands);
+      const moves = [
+        ...navigator.update(frame.timeMs, frame.imageAspect, view.mode === "navigate" ? hands : []),
+        ...slicer.update(frame.imageAspect, view.mode === "slice" ? hands : [], view.slicePlane),
+      ];
       moves.forEach(apply);
       return [...commands, ...moves];
     },

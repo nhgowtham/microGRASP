@@ -25,6 +25,7 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0",
     "fflate": "^0.8.4",
+    "fzstd": "^0.1.1",
     "three": "^0.187.0"
   }
 }

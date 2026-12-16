@@ -11,6 +11,8 @@ mountApp(root, {
     // alpha: a transparent background, so snapshots can be pasted onto slides.
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
+    // The Slice plane cuts only the Grains' material, not the Cap drawn on it.
+    renderer.localClippingEnabled = true;
     return {
       setSize: (widthPx, heightPx) => renderer.setSize(widthPx, heightPx, false),
       getPixelRatio: () => renderer.getPixelRatio(),

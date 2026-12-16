@@ -19,6 +19,7 @@ function bundleFiles(prefix: string, sourceFile: string): Record<string, Uint8Ar
   table.metadata.source_file = sourceFile;
   return {
     [`${prefix}grains.json`]: new TextEncoder().encode(JSON.stringify(table)),
+    [`${prefix}ids.bin`]: new Uint8Array(readFileSync(FIXTURE_DIR + "ids.bin")),
     [`${prefix}scene.glb`]: new Uint8Array(readFileSync(FIXTURE_DIR + "scene.glb")),
   };
 }
