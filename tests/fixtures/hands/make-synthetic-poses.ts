@@ -378,6 +378,108 @@ const fistTwice = (openBetweenMs: number, seed: number) =>
 write("navigate-double-fist.json", fistTwice(250, 25));
 write("navigate-two-slow-fists.json", fistTwice(600, 26));
 
+// Mode switching. Three V-signs, each well after the last one's cooldown, with open palms between.
+write(
+  "mode-v-sign-cycle.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 400],
+      ["openPalm", 500],
+      ["vSign", 400],
+      ["openPalm", 500],
+      ["vSign", 400],
+      ["openPalm", 400],
+    ],
+    31,
+  ),
+);
+
+// A V-sign, then straight into a thumbs-up, which is made during the Mode cooldown.
+write(
+  "mode-v-sign-then-thumbs-up.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["thumbsUp", 600],
+      ["openPalm", 400],
+    ],
+    32,
+  ),
+);
+
+// A V-sign, then straight into an open palm, made during the Mode cooldown, that moves to the
+// presenter's right once the cooldown is over; then the hand relaxes, opens again and moves.
+write(
+  "mode-v-sign-then-orbit.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["openPalm", 300],
+      ["openPalm", 500, { dx: -0.33 }],
+      ["openPalm", 300],
+      ["relaxed", 300],
+      ["openPalm", 300],
+      ["openPalm", 500, { dx: 0.33 }],
+      ["openPalm", 300],
+    ],
+    33,
+  ),
+);
+
+// A V-sign, then straight into a thumbs-up, made during the Mode cooldown, that the tracker
+// loses for two frames after the cooldown is over.
+write(
+  "mode-v-sign-then-thumbs-up-with-dropout.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["thumbsUp", 400],
+      [null, 2 * FRAME_MS],
+      ["thumbsUp", 300],
+      ["openPalm", 400],
+    ],
+    36,
+  ),
+);
+
+// A V-sign, then straight into a fist, made during the Mode cooldown.
+write(
+  "mode-v-sign-then-fist.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["fist", 400],
+      ["openPalm", 400],
+    ],
+    35,
+  ),
+);
+
+// A pinch held, then straight into a V-sign without opening the hand first.
+write(
+  "mode-v-sign-mid-pinch.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["pinch", 600],
+      ["vSign", 500],
+      ["openPalm", 400],
+    ],
+    34,
+  ),
+);
+
 // Swipes: a fast sweep of the open hand to the side, by half the image height in 150 ms (five
 // frames). The presenter swipes to their right (image left), holds, brings the hand back slowly,
 // holds, and swipes to their left (image right).

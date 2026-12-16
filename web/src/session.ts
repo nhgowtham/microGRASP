@@ -4,7 +4,8 @@
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
- * the S key, and in Navigate Mode orbits, spins and zooms the camera with open hands.
+ * the S key, moves to the next Mode on a V-sign, and in Navigate Mode orbits, spins and zooms
+ * the camera with open hands.
  */
 import type { ColourMode } from "./bundle";
 import { presenterHands, type HandFrame, type Hands } from "./hands";
@@ -51,7 +52,9 @@ export type Command =
   | { type: "freeze" }
   | { type: "unfreeze" }
   /** Save a picture of the view as it is; changes no view state. */
-  | { type: "snapshot" };
+  | { type: "snapshot" }
+  /** Move to the next Mode: Navigate, Pick, Slice, then Navigate again; keeps the view. */
+  | { type: "nextMode" };
 
 /** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
 export type Mode = "navigate" | "pick" | "slice";
@@ -99,9 +102,12 @@ export interface Session {
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
    * time, and reset the camera too if it is the second fist within DOUBLE_FIST_WINDOW_MS;
    * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
-   * for the dwell time (in any Mode; holding it longer takes no more); and, in Navigate while
-   * not frozen, orbit, spin and zoom as the open hands move and swipe through the Gallery (see
-   * navigate.ts).
+   * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
+   * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
+   * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
+   * navigate.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a Pose made
+   * in that time acts only once released and made again. A pinch in Pick that goes straight
+   * into a V-sign has its Pull-out put back to where it was when the pinch began.
    */
   handleHands(frame: HandFrame): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
@@ -118,7 +124,13 @@ const MAX_DISTANCE_REL = 20;
 const DAMPING_TIME_S = 0.1;
 /** A fist made within this time of the last fist made is a double fist: it resets the camera. */
 const DOUBLE_FIST_WINDOW_MS = 700;
+/**
+ * After a V-sign switches the Mode, only a fist acts for this long, so the hand leaving the
+ * V-sign does nothing in the new Mode; a Pose made in that time acts only once made again.
+ */
+const MODE_COOLDOWN_MS = 400;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
+const MODES: readonly Mode[] = ["navigate", "pick", "slice"];
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
@@ -170,6 +182,15 @@ export function createSession(): Session {
   /** When the last fist that did not complete a double fist was made. */
   let lastFistMs = -Infinity;
   let thumbsUpWasHeld = false;
+  let vSignWasHeld = false;
+  let pinchWasHeld = false;
+  let cooldownUntilMs = -Infinity;
+  /** The held Pose of each Presenter hand when last seen, by tracking id. */
+  const heldById = new Map<number, Pose | null>();
+  /** Presenter hands whose held Pose was made during the Mode cooldown, by tracking id. */
+  const deadIds = new Set<number>();
+  /** The Pull-out when the pinch now held in Pick began, while there is one. */
+  let pinchFromUm: [number, number, number] | null = null;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -223,6 +244,9 @@ export function createSession(): Session {
         return;
       case "snapshot":
         return;
+      case "nextMode":
+        view.mode = MODES[(MODES.indexOf(view.mode) + 1) % MODES.length] ?? view.mode;
+        return;
     }
   }
 
@@ -273,6 +297,18 @@ export function createSession(): Session {
       view.hands = presenterHands(frame);
       const update = poseTracker.update(frame.timeMs, frame.imageAspect, view.hands.presenter);
       view.poses = update.presenterPoses;
+      const inCooldown = frame.timeMs < cooldownUntilMs;
+      update.presenterHands.forEach(({ id }, i) => {
+        const pose = update.presenterPoses[i] ?? null;
+        if (pose !== (heldById.get(id) ?? null)) {
+          if (pose !== null && pose !== "fist" && inCooldown) {
+            deadIds.add(id);
+          } else {
+            deadIds.delete(id);
+          }
+        }
+        heldById.set(id, pose);
+      });
       const commands: Command[] = [];
       const fistHeld = update.heldPoses.includes("fist");
       if (fistHeld && !view.frozen) {
@@ -285,19 +321,37 @@ export function createSession(): Session {
       } else if (!fistHeld && view.frozen) {
         commands.push({ type: "unfreeze" });
       }
+      // A Pose first held during the cooldown is swallowed: holding it on does nothing more.
       const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
-      if (thumbsUpHeld && !thumbsUpWasHeld) {
+      if (thumbsUpHeld && !thumbsUpWasHeld && !inCooldown) {
         commands.push({ type: "snapshot" });
       }
       thumbsUpWasHeld = thumbsUpHeld;
+      const pinchHeld = update.heldPoses.includes("pinch");
+      if (pinchHeld && !pinchWasHeld && !inCooldown && view.mode === "pick" && view.selectedGrainId !== null) {
+        pinchFromUm = view.pullOutOffsetUm;
+      } else if (!pinchHeld && pinchFromUm !== null) {
+        // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
+        if (update.presenterHands.some(({ shown }) => shown === "vSign")) {
+          commands.push({ type: "pullOut", offsetUm: pinchFromUm });
+        }
+        pinchFromUm = null;
+      }
+      pinchWasHeld = pinchHeld;
+      const vSignHeld = update.heldPoses.includes("vSign");
+      if (vSignHeld && !vSignWasHeld && !inCooldown) {
+        commands.push({ type: "nextMode" });
+        cooldownUntilMs = frame.timeMs + MODE_COOLDOWN_MS;
+      }
+      vSignWasHeld = vSignHeld;
       commands.forEach(apply);
-      const navigating = view.mode === "navigate" && !view.frozen;
+      const navigating = view.mode === "navigate" && !view.frozen && frame.timeMs >= cooldownUntilMs;
       const hands = navigating
         ? update.presenterHands.map(({ id, smoothed, shown }, i) => {
             // A held Pose outlasts its shape by the release dwell; a hand that has started to
             // change shape (a thumbs-up turns the whole hand) must not move the camera.
-            const held = update.presenterPoses[i] ?? null;
-            return { id, smoothed, pose: shown === held ? held : null };
+            const pose = update.presenterPoses[i] ?? null;
+            return { id, smoothed, pose: shown === pose && !deadIds.has(id) ? pose : null };
           })
         : [];
       const moves = navigator.update(frame.timeMs, frame.imageAspect, hands);

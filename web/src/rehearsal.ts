@@ -6,6 +6,7 @@
  */
 import type { HandFrame, TrackedHand } from "./hands";
 import type { Command, Session, ViewState } from "./session";
+// The .ts extension lets Node run make-synthetic-poses.ts, which imports this module, directly.
 import { strings } from "./strings.ts";
 
 const FORMAT = "micrograsp-hand-recording";

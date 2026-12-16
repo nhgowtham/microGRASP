@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { mountApp, type AppDependencies } from "./app";
 import { TrackerError, type HandFrame, type TrackedHand } from "./hands";
 import { parseRecording } from "./rehearsal";
+import vSignCycle from "../../tests/fixtures/hands/mode-v-sign-cycle.json?raw";
 
 /** An upright hand around (x, 0.5) whose palm is palmSize image heights long. */
 function hand(x: number, palmSize: number): TrackedHand {
@@ -139,5 +140,29 @@ describe("rehearsal mode", () => {
     expect(recording.frames.map(({ hands }) => hands.length)).toEqual([2, 1, 0]);
     expect(recording.misfires).toEqual([{ timeMs: 20 }]);
     expect(root.querySelector(".rehearsal-status")?.textContent).toMatch(/Rehearsal saved as micrograsp-rehearsal-/);
+  });
+});
+
+describe("the Mode badge", () => {
+  it("shows the new Mode when a V-sign switches it", () => {
+    const root = document.createElement("div");
+    let emit: (frame: HandFrame) => void = () => undefined;
+    mountApp(root, {
+      createRenderer: recordingRenderer([]),
+      search: "",
+      startTracker: (onFrame) => {
+        emit = onFrame;
+        return Promise.resolve();
+      },
+    });
+    const { frames } = parseRecording(vSignCycle);
+    const badge = () => root.querySelector(".mode-badge .mode-name")?.textContent;
+
+    // mode-v-sign-cycle.json: the first V-sign is made at 400 ms, the second at 1300 ms.
+    expect(badge()).toBe("Navigate");
+    frames.filter(({ timeMs }) => timeMs < 1200).forEach(emit);
+    expect(badge()).toBe("Pick");
+    frames.filter(({ timeMs }) => timeMs >= 1200).forEach(emit);
+    expect(badge()).toBe("Navigate");
   });
 });

@@ -210,7 +210,9 @@ function isRawFile(files: readonly File[]): boolean {
   return files.length === 1 && !name.endsWith(".zip") && !BUNDLE_FILE_NAMES.includes(name);
 }
 
-/** Feed hand frames to the Session and draw its hands; say so if tracking cannot start. */
+/**
+ * Feed hand frames to the Session and show its Mode and hands; say so if tracking cannot start.
+ */
 function startHandTracking(
   root: HTMLElement,
   session: Session,
@@ -229,6 +231,7 @@ function startHandTracking(
   startTracker((frame) => {
     onFrame(frame);
     session.handleHands(frame).forEach(onCommand);
+    hud.showMode(session.view.mode);
     hud.drawHands(session.view.hands);
   }).catch((error: unknown) => {
     cameraStatus.textContent = trackerMessage(error);
