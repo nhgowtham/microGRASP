@@ -1,7 +1,8 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
- * three.js, so it can be tested by replaying input. This first slice handles mouse orbit and
- * zoom and the colour-mode key; hand frames from the tracker arrive here later.
+ * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
+ * colour-mode key and the arrow keys that step through the Gallery; hand frames from the
+ * tracker arrive here later.
  */
 import type { ColourMode } from "./bundle";
 
@@ -17,11 +18,28 @@ export interface KeyInput {
   key: string;
 }
 
+/** A Slice plane: points p with dot(normal, p - centre) = offsetRel × bounding-sphere radius. */
+export interface SlicePlane {
+  /** Unit normal in the sample frame (x, y, z). */
+  normal: [number, number, number];
+  offsetRel: number;
+}
+
 export type Command =
   | { type: "orbit"; deltaAzimuthRad: number; deltaPolarRad: number }
   /** Multiply the camera distance by factor (> 1 moves away). */
   | { type: "zoom"; factor: number }
-  | { type: "nextColourMode" };
+  | { type: "nextColourMode" }
+  /** Move to the next or previous Microstructure in the Gallery. */
+  | { type: "nextMicrostructure" }
+  | { type: "previousMicrostructure" }
+  | { type: "highlightGrain"; grainId: number | null }
+  | { type: "selectGrain"; grainId: number | null }
+  /** 0 is assembled; larger amounts move Grains further out. */
+  | { type: "explode"; amount: number }
+  /** Offset of the Selected Grain from its place, in µm in the sample frame (x, y, z). */
+  | { type: "pullOut"; offsetUm: [number, number, number] }
+  | { type: "setSlicePlane"; plane: SlicePlane | null };
 
 /**
  * An orbit camera around the Microstructure's centre, with the sample z axis up: the azimuth is
@@ -39,6 +57,11 @@ export interface ViewState {
   camera: CameraState;
   /** How the Grains are coloured. */
   colourMode: ColourMode;
+  highlightedGrainId: number | null;
+  selectedGrainId: number | null;
+  explodeAmount: number;
+  pullOutOffsetUm: [number, number, number];
+  slicePlane: SlicePlane | null;
 }
 
 export interface Session {
@@ -47,6 +70,8 @@ export interface Session {
   handleMouse(input: MouseInput): Command[];
   /** Handle one key press and return the Commands it triggered (already applied). */
   handleKey(input: KeyInput): Command[];
+  /** Apply one Command, whatever input it came from. */
+  run(command: Command): void;
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -60,10 +85,27 @@ const MAX_DISTANCE_REL = 20;
 // Time constant of the exponential easing towards the camera goal.
 const DAMPING_TIME_S = 0.1;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
-const NEXT_COLOUR_MODE_KEY = "c";
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
+}
+
+/** Keys that trigger a Command; the same Commands swipes trigger later. */
+const KEY_COMMANDS: Partial<Record<string, Command>> = {
+  c: { type: "nextColourMode" },
+  ArrowRight: { type: "nextMicrostructure" },
+  ArrowLeft: { type: "previousMicrostructure" },
+};
+
+/** The view state a Microstructure starts with: nothing picked, assembled, no Slice plane. */
+function grainViewOfNewMicrostructure(): Omit<ViewState, "camera" | "colourMode"> {
+  return {
+    highlightedGrainId: null,
+    selectedGrainId: null,
+    explodeAmount: 0,
+    pullOutOffsetUm: [0, 0, 0],
+    slicePlane: null,
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -72,7 +114,11 @@ function clamp(value: number, min: number, max: number): number {
 
 export function createSession(): Session {
   const goal = isometricCamera();
-  const view: ViewState = { camera: isometricCamera(), colourMode: "ipfZ" };
+  const view: ViewState = {
+    camera: isometricCamera(),
+    colourMode: "ipfZ",
+    ...grainViewOfNewMicrostructure(),
+  };
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
@@ -84,15 +130,35 @@ export function createSession(): Session {
           POLAR_MARGIN_RAD,
           Math.PI - POLAR_MARGIN_RAD,
         );
-        break;
+        return;
       case "zoom":
         goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
-        break;
+        return;
       case "nextColourMode": {
         const next = (COLOUR_MODES.indexOf(view.colourMode) + 1) % COLOUR_MODES.length;
         view.colourMode = COLOUR_MODES[next] ?? view.colourMode;
-        break;
+        return;
       }
+      case "nextMicrostructure":
+      case "previousMicrostructure":
+        // A new Microstructure starts clean, but from the same camera angle and colour mode.
+        Object.assign(view, grainViewOfNewMicrostructure());
+        return;
+      case "highlightGrain":
+        view.highlightedGrainId = command.grainId;
+        return;
+      case "selectGrain":
+        view.selectedGrainId = command.grainId;
+        return;
+      case "explode":
+        view.explodeAmount = command.amount;
+        return;
+      case "pullOut":
+        view.pullOutOffsetUm = command.offsetUm;
+        return;
+      case "setSlicePlane":
+        view.slicePlane = command.plane;
+        return;
     }
   }
 
@@ -131,10 +197,14 @@ export function createSession(): Session {
       return commands;
     },
     handleKey(input) {
-      const commands: Command[] = input.key === NEXT_COLOUR_MODE_KEY ? [{ type: "nextColourMode" }] : [];
-      commands.forEach(apply);
-      return commands;
+      const command = KEY_COMMANDS[input.key];
+      if (command === undefined) {
+        return [];
+      }
+      apply(command);
+      return [command];
     },
+    run: apply,
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);
       const camera = view.camera;

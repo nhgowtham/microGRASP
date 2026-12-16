@@ -12,6 +12,14 @@ export const strings = {
   bundleFetchFailed: (url: string, status: number) => `Could not download ${url} (HTTP ${status}).`,
   webglUnavailable: (reason: string) =>
     `This browser cannot draw 3D graphics (WebGL is not available): ${reason}`,
+  galleryTooNew: (galleryVersion: number, viewerVersion: number) =>
+    `This Gallery has format version ${galleryVersion}, which is newer than this viewer ` +
+    `understands (up to version ${viewerVersion}). Open it in a newer microGRASP.`,
+  galleryEmpty: (url: string) => `The Gallery ${url} lists no Bundles.`,
+  nextMicrostructure: "the next Microstructure",
+  previousMicrostructure: "the previous Microstructure",
+  galleryPosition: (sourceFile: string, position: number, size: number) =>
+    `${sourceFile} (${position} of ${size}; arrow keys for the next or previous one)`,
   bundleUnreadable: (reason: string) => `Could not open this Bundle: ${reason}`,
   helperNotRunning: (fileName: string) =>
     `${fileName} is a raw file, which the web app cannot read by itself. Run \`micrograsp serve\` ` +
