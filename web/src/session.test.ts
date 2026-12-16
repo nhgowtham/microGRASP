@@ -113,3 +113,26 @@ describe("mouse wheel", () => {
     expect(session.view.camera.distanceRel).toBeCloseTo(1.2, 6);
   });
 });
+
+describe("the colour-mode key", () => {
+  it("starts on IPF Z and cycles IPF X, Y, Z, phase and random, one Command per press", () => {
+    const session = createSession();
+    const modes = [session.view.colourMode];
+    const commands = [];
+
+    for (let press = 0; press < 5; press += 1) {
+      commands.push(...session.handleKey({ key: "c" }));
+      modes.push(session.view.colourMode);
+    }
+
+    expect(modes).toEqual(["ipfZ", "phase", "random", "ipfX", "ipfY", "ipfZ"]);
+    expect(commands).toEqual(Array(5).fill({ type: "nextColourMode" }));
+  });
+
+  it("ignores other keys", () => {
+    const session = createSession();
+
+    expect(session.handleKey({ key: "x" })).toEqual([]);
+    expect(session.view.colourMode).toBe("ipfZ");
+  });
+});

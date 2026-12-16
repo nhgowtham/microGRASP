@@ -1,8 +1,9 @@
 /**
  * Session: turns input into Commands and keeps the view state. Pure logic, with no DOM or
  * three.js, so it can be tested by replaying input. This first slice handles mouse orbit and
- * zoom; hand frames from the tracker arrive here later.
+ * zoom and the colour-mode key; hand frames from the tracker arrive here later.
  */
+import type { ColourMode } from "./bundle";
 
 /** Mouse input in screen pixels (x to the right, y down), as the page reports it. */
 export type MouseInput =
@@ -11,10 +12,16 @@ export type MouseInput =
   | { kind: "pointerUp" }
   | { kind: "wheel"; deltaYPx: number };
 
+/** A key press, named as KeyboardEvent.key names it. */
+export interface KeyInput {
+  key: string;
+}
+
 export type Command =
   | { type: "orbit"; deltaAzimuthRad: number; deltaPolarRad: number }
   /** Multiply the camera distance by factor (> 1 moves away). */
-  | { type: "zoom"; factor: number };
+  | { type: "zoom"; factor: number }
+  | { type: "nextColourMode" };
 
 /**
  * An orbit camera around the Microstructure's centre, with the sample z axis up: the azimuth is
@@ -30,12 +37,16 @@ export interface CameraState {
 export interface ViewState {
   /** The camera as shown now, damped towards where the Commands sent it. */
   camera: CameraState;
+  /** How the Grains are coloured. */
+  colourMode: ColourMode;
 }
 
 export interface Session {
   readonly view: ViewState;
   /** Handle one mouse input and return the Commands it triggered (already applied). */
   handleMouse(input: MouseInput): Command[];
+  /** Handle one key press and return the Commands it triggered (already applied). */
+  handleKey(input: KeyInput): Command[];
   /** Advance the damped camera by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
@@ -48,6 +59,8 @@ const MIN_DISTANCE_REL = 1.2;
 const MAX_DISTANCE_REL = 20;
 // Time constant of the exponential easing towards the camera goal.
 const DAMPING_TIME_S = 0.1;
+const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
+const NEXT_COLOUR_MODE_KEY = "c";
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
@@ -59,19 +72,27 @@ function clamp(value: number, min: number, max: number): number {
 
 export function createSession(): Session {
   const goal = isometricCamera();
-  const view: ViewState = { camera: isometricCamera() };
+  const view: ViewState = { camera: isometricCamera(), colourMode: "ipfZ" };
   let dragFromPx: { xPx: number; yPx: number } | null = null;
 
   function apply(command: Command): void {
-    if (command.type === "orbit") {
-      goal.azimuthRad += command.deltaAzimuthRad;
-      goal.polarRad = clamp(
-        goal.polarRad + command.deltaPolarRad,
-        POLAR_MARGIN_RAD,
-        Math.PI - POLAR_MARGIN_RAD,
-      );
-    } else {
-      goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
+    switch (command.type) {
+      case "orbit":
+        goal.azimuthRad += command.deltaAzimuthRad;
+        goal.polarRad = clamp(
+          goal.polarRad + command.deltaPolarRad,
+          POLAR_MARGIN_RAD,
+          Math.PI - POLAR_MARGIN_RAD,
+        );
+        break;
+      case "zoom":
+        goal.distanceRel = clamp(goal.distanceRel * command.factor, MIN_DISTANCE_REL, MAX_DISTANCE_REL);
+        break;
+      case "nextColourMode": {
+        const next = (COLOUR_MODES.indexOf(view.colourMode) + 1) % COLOUR_MODES.length;
+        view.colourMode = COLOUR_MODES[next] ?? view.colourMode;
+        break;
+      }
     }
   }
 
@@ -106,6 +127,11 @@ export function createSession(): Session {
     view,
     handleMouse(input) {
       const commands = commandsFor(input);
+      commands.forEach(apply);
+      return commands;
+    },
+    handleKey(input) {
+      const commands: Command[] = input.key === NEXT_COLOUR_MODE_KEY ? [{ type: "nextColourMode" }] : [];
       commands.forEach(apply);
       return commands;
     },
