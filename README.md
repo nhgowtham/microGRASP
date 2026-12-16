@@ -1,0 +1,26 @@
+# microGRASP
+
+Hand-gesture viewer for 3D grain microstructures of metals. See `plan.md` for the plan.
+
+## Python core
+
+The `micrograsp` package lives in `python/micrograsp` and is managed with [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+uv run micrograsp --version
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+uv run pyright
+```
+
+## Web app
+
+The viewer lives in `web/` (pnpm, Vite, TypeScript strict, vitest).
+
+```sh
+cd web
+pnpm install
+pnpm dev
+pnpm lint && pnpm test && pnpm build
+```
