@@ -8,14 +8,15 @@
  * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
  * finger or the mouse and selects it with a pinch or a click, pulls the Selected Grain out with a
  * pinch-and-drag and Explodes the Grains with two open hands, and in Slice Mode moves and tilts
- * the Slice plane with an open palm. It eases Explode and Pull-out, as it damps the camera, for
- * the viewer to draw.
+ * the Slice plane with an open palm. Keys trigger the same Commands as the Gestures (see
+ * commands.ts). It eases Explode and Pull-out, as it damps the camera, for the viewer to draw.
  */
 import type { ColourMode } from "./bundle";
 import {
   GESTURE_COMMANDS,
   KEY_COMMANDS,
   type Command,
+  type CommandContext,
   type DiscreteGesture,
   type Mode,
   type SlicePlane,
@@ -222,6 +223,7 @@ export function createSession(
   let cursorFromHand = false;
   /** When each Presenter hand last made a fist that did not complete a double fist, by tracking id. */
   const lastFistMsById = new Map<number, number>();
+  let fistWasHeld = false;
   let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
   let pinchWasHeld = false;
@@ -315,9 +317,14 @@ export function createSession(
     return [command];
   }
 
+  /** The view state as a Command made now may take it. */
+  function commandContext(): CommandContext {
+    return { ...view, radiusUm: radiusUm() };
+  }
+
   /** The Command of a discrete Gesture in the current Mode, as GESTURE_COMMANDS maps it; none if it has none. */
   function gestureCommands(gesture: DiscreteGesture): Command[] {
-    const command = GESTURE_COMMANDS[gesture][view.mode]?.(view);
+    const command = GESTURE_COMMANDS[gesture][view.mode]?.(commandContext());
     return command === undefined ? [] : [command];
   }
 
@@ -432,7 +439,7 @@ export function createSession(
     view,
     handleMouse: mouseCommands,
     handleKey(input) {
-      const command = KEY_COMMANDS[input.key]?.(view);
+      const command = KEY_COMMANDS[input.key]?.(commandContext());
       if (command === undefined) {
         return [];
       }
@@ -466,11 +473,13 @@ export function createSession(
       });
       const commands: Command[] = [];
       const fistHeld = update.heldPoses.includes("fist");
-      if (fistHeld && !view.frozen) {
+      // On the edges of a held fist only, so a freeze from the F key outlasts fist-less frames.
+      if (fistHeld && !fistWasHeld && !view.frozen) {
         commands.push(...gestureCommands("fist"));
-      } else if (!fistHeld && view.frozen) {
+      } else if (!fistHeld && fistWasHeld && view.frozen) {
         commands.push(...gestureCommands("fistReleased"));
       }
+      fistWasHeld = fistHeld;
       // A double fist is one hand making a fist twice, not a fist from each of two hands.
       for (const id of fistMadeBy) {
         const double = frame.timeMs - (lastFistMsById.get(id) ?? -Infinity) <= DOUBLE_FIST_WINDOW_MS;

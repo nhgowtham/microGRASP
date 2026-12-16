@@ -44,13 +44,20 @@ export type Mode = "navigate" | "pick" | "slice";
 /** The discrete Gestures: a Pose made (held for the dwell time) or let go, or a double fist. */
 export type DiscreteGesture = "fist" | "fistReleased" | "doubleFist" | "thumbsUp" | "vSign" | "pinch";
 
-/** What a Command may take from the view state when it is made: the Highlighted Grain. */
+/** What a Command may take from the view state when it is made. */
 export interface CommandContext {
   highlightedGrainId: number | null;
+  selectedGrainId: number | null;
+  frozen: boolean;
+  explodeAmount: number;
+  pullOutOffsetUm: [number, number, number];
+  slicePlane: SlicePlane | null;
+  /** The radius of the shown Microstructure's bounding sphere, in µm. */
+  radiusUm: number;
 }
 
-/** Makes a Command from the view state as it is. */
-export type CommandOf = (context: CommandContext) => Command;
+/** Makes a Command from the view state as it is; none where it would do nothing. */
+export type CommandOf = (context: CommandContext) => Command | undefined;
 
 const always =
   (command: Command): CommandOf =>
@@ -72,12 +79,60 @@ export const GESTURE_COMMANDS: Readonly<Record<DiscreteGesture, Partial<Record<M
   pinch: { pick: ({ highlightedGrainId }) => ({ type: "selectGrain", grainId: highlightedGrainId }) },
 };
 
-/** Keys that trigger a Command; the arrow keys trigger the same Commands as swipes. */
+/** How far one press of ↑ or ↓ moves the Slice plane, in bounding-sphere radii. */
+const SLICE_KEY_STEP_REL = 0.1;
+/** The Slice plane stays within the Microstructure's bounding sphere, as a hand keeps it. */
+const MAX_SLICE_OFFSET_REL = 1;
+/** The sample axes a tilting Slice plane's normal turns through, in turn: z, x, y (as slice.ts). */
+const SLICE_AXIS_PATH = [2, 0, 1] as const;
+
+/** The Slice plane moved along its normal by stepRel, starting from a horizontal one through the centre. */
+function slicePlaneMoved({ slicePlane }: CommandContext, stepRel: number): Command {
+  const plane = slicePlane ?? { normal: [0, 0, 1], offsetRel: 0 };
+  const offsetRel = Math.min(MAX_SLICE_OFFSET_REL, Math.max(-MAX_SLICE_OFFSET_REL, plane.offsetRel + stepRel));
+  return { type: "setSlicePlane", plane: { normal: plane.normal, offsetRel } };
+}
+
+/** The Slice plane turned to the next sample axis along SLICE_AXIS_PATH; its offset is kept. */
+function slicePlaneTurned({ slicePlane }: CommandContext): Command {
+  const plane = slicePlane ?? { normal: [0, 0, 1], offsetRel: 0 };
+  const magnitudes = plane.normal.map(Math.abs);
+  const nearestAxis = magnitudes.indexOf(Math.max(...magnitudes));
+  const pathIndex = SLICE_AXIS_PATH.findIndex((axis) => axis === nearestAxis);
+  const next = SLICE_AXIS_PATH[(pathIndex + 1) % SLICE_AXIS_PATH.length] ?? 2;
+  const normal: [number, number, number] = [next === 0 ? 1 : 0, next === 1 ? 1 : 0, next === 2 ? 1 : 0];
+  return { type: "setSlicePlane", plane: { normal, offsetRel: plane.offsetRel } };
+}
+
+/**
+ * Keys that trigger the same Commands as the Gestures, so the viewer can be driven without a
+ * webcam. Letters are lower case; the arrow keys are named as KeyboardEvent.key names them.
+ */
 export const KEY_COMMANDS: Readonly<Partial<Record<string, CommandOf>>> = {
   c: always({ type: "nextColourMode" }),
+  // As a swipe.
   ArrowRight: always({ type: "nextMicrostructure" }),
   ArrowLeft: always({ type: "previousMicrostructure" }),
+  // As a thumbs-up.
   s: always({ type: "snapshot" }),
-  // Lets the mouse reach Pick Mode without a webcam.
+  // As a V-sign; lets the mouse reach Pick Mode without a webcam.
   v: always({ type: "nextMode" }),
+  // As a held fist, and opening it.
+  f: ({ frozen }) => ({ type: frozen ? "unfreeze" : "freeze" }),
+  // As a double fist.
+  i: always({ type: "resetCamera" }),
+  // As two open palms spreading apart in Pick, or coming back together.
+  e: ({ explodeAmount }) => ({ type: "explode", amount: explodeAmount > 0 ? 0 : 1 }),
+  // As a pinch-and-drag: the Selected Grain up by one bounding radius, or back into its place.
+  p: ({ selectedGrainId, pullOutOffsetUm, radiusUm }) =>
+    selectedGrainId === null
+      ? undefined
+      : {
+          type: "pullOut",
+          offsetUm: pullOutOffsetUm.some((value) => value !== 0) ? [0, 0, 0] : [0, 0, radiusUm],
+        },
+  // As an open palm raised or lowered, and tilted, in Slice.
+  ArrowUp: (context) => slicePlaneMoved(context, SLICE_KEY_STEP_REL),
+  ArrowDown: (context) => slicePlaneMoved(context, -SLICE_KEY_STEP_REL),
+  t: slicePlaneTurned,
 };
