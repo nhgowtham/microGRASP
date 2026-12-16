@@ -18,7 +18,11 @@ def main() -> None:
         "convert", help="convert a raw Microstructure file into a Bundle (<name>.bundle beside it)"
     )
     convert_parser.add_argument(
-        "source", type=Path, help="a DREAM3D 6.x .dream3d file, or a lab HDF5 file with --mapping"
+        "source",
+        type=Path,
+        help="a DREAM3D 6.x .dream3d file, a Neper .tesr raster or .tess tessellation, "
+        "a DAMASK .vti geometry (with material.yaml beside it), "
+        "a DAMASK DADF5 .hdf5 result, or a lab HDF5 file with --mapping",
     )
     convert_parser.add_argument(
         "--mapping",
