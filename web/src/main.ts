@@ -39,8 +39,6 @@ mountApp(root, {
   startTracker: async (onFrame) => (await import("./tracker")).startTracker(onFrame),
   saveFile: (name, text) => download(name, new Blob([text], { type: "application/json" })),
   savePicture: download,
-  // Remembers that the tutorial has been seen, so it starts by itself on a first visit only.
-  storage: window.localStorage,
 });
 
 /** Save contents as a file called name: the only way a web page can write to the user's computer. */

@@ -18,14 +18,12 @@ const KEY_ACTIONS: Partial<Record<string, "back" | "next" | "skip">> = {
 export interface Tutorial {
   /** The button that starts the tutorial, and the panel it is shown in. */
   readonly element: HTMLElement;
-  /** Show the tutorial from its first step. */
-  start(): void;
   /** Handle a key press (named as KeyboardEvent.key names it); returns whether it took it. */
   handleKey(key: string): boolean;
 }
 
-/** Make the tutorial, closed; onFinish is called when it is finished or skipped. */
-export function createTutorial(onFinish: () => void): Tutorial {
+/** Make the tutorial, closed; its button or the H key starts it. */
+export function createTutorial(): Tutorial {
   const element = document.createElement("div");
   element.className = "tutorial-layer";
 
@@ -44,7 +42,6 @@ export function createTutorial(onFinish: () => void): Tutorial {
   const close = (): void => {
     panel.hidden = true;
     open.hidden = false;
-    onFinish();
   };
   /** Show step index, or close the tutorial past its last step; none before the first. */
   const show = (index: number): void => {
@@ -69,7 +66,6 @@ export function createTutorial(onFinish: () => void): Tutorial {
 
   return {
     element,
-    start: () => show(0),
     handleKey(key) {
       if (panel.hidden) {
         if (key === "h") {

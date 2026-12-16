@@ -77,23 +77,6 @@ describe("the tutorial", () => {
     expect(tutorialTitle(root)).toBeNull();
   });
 
-  it("starts by itself on a first visit, and not again once skipped", () => {
-    const saved = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => saved.get(key) ?? null,
-      setItem: (key: string, value: string) => void saved.set(key, value),
-    };
-    const firstVisit = document.createElement("div");
-    mountApp(firstVisit, pageDependencies({ storage }));
-    expect(tutorialTitle(firstVisit)).toBe("Welcome to microGRASP");
-
-    press("Escape");
-    const nextVisit = document.createElement("div");
-    mountApp(nextVisit, pageDependencies({ storage }));
-
-    expect(tutorialTitle(nextVisit)).toBeNull();
-  });
-
   it("is skipped with its Skip button", () => {
     const root = document.createElement("div");
     mountApp(root, pageDependencies());

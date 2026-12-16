@@ -20,8 +20,9 @@ serves it as `gesture-card.html`), or press **H** in the web app for the tutoria
 1. Open the web app: `pnpm dev` in `web/` from a checkout (see the README), or the desktop app.
    With no Bundle named, it opens the curated Gallery of example Microstructures.
 2. Allow the camera when the browser asks. Without a camera the mouse and keys still work.
-3. Go through the tutorial: it starts by itself on your first visit; press **H** or the
-   **Tutorial (H)** button to see it again, Enter or → for the next step, Esc to skip.
+3. Go through the tutorial: press **H** or the **Tutorial (H)** button at top left, then Enter or →
+   for the next step, ← to go back, Esc to skip. The hands and the other keys keep working while it
+   is open, so you can try each Gesture as you read about it.
 4. Stand within about 2 m of the camera. Only hands that look big enough count (at most two), so
    people further back do not take over; an ignored hand is marked with a grey dot and the reason.
 
@@ -95,8 +96,8 @@ lists every Gesture; in short:
   Euler angles, volume, equivalent diameter, neighbours, and where its orientation falls on the IPF
   key), pinch and drag to pull it out, spread two open palms to Explode the Grains.
 - **Slice**: raise or lower an open palm to move the Slice plane, tilt it to turn the plane to the
-  next sample axis. The Cap shows the Grains on the cut, like an EBSD map.
-- **In every Mode**: hold a fist to freeze the view, make two fists in quick succession to reset
+  next sample axis. The Cap shows the Grains where the plane passes, like an EBSD map.
+- **In every Mode**: hold a fist to freeze the view, make a fist twice quickly (within 0.7 s) to reset
   the camera, and give a thumbs up for a snapshot.
 
 With the mouse: drag to orbit, scroll to zoom, and in Pick Mode click a Grain to select it.

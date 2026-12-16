@@ -100,7 +100,7 @@ export const strings = {
       gestures: [
         ["V-sign", "Next Mode: Navigate, Pick, Slice, then Navigate again (V key)"],
         ["Fist, held", "Freeze the view; open the hand to go on"],
-        ["Two fists in quick succession", "Reset the camera"],
+        ["Fist, made twice quickly", "Reset the camera"],
         ["Thumbs up", "Save a snapshot of the view (S key)"],
       ],
     },
@@ -125,7 +125,7 @@ export const strings = {
     },
     {
       title: "Slice Mode",
-      intro: "Cut through the Microstructure and see its Grains on the cut.",
+      intro: "Move a Slice plane through the Microstructure and see its Grains on the Cap.",
       gestures: [
         ["One open palm, raised or lowered", "Move the Slice plane"],
         ["One open palm, tilted", "Turn the Slice plane to the next sample axis"],
