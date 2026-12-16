@@ -58,6 +58,8 @@
     <section class="card">
       <h2>Free play</h2>
       <div class="row"><span class="lbl">Hold a Pose</span><span id="poseButtons"></span></div>
+      <div class="row"><span class="lbl">Show a Pose</span><span id="showButtons"></span>
+        <div class="note">Shows the hand shape with no time passing; use Wait to step through the dwell.</div></div>
       <div class="row"><span class="lbl">Flick a Pose</span><span id="flickButtons"></span>
         <div class="note">A flick shows the Pose for 60 ms, then goes back to the previous hand shape.</div></div>
       <div class="row"><span class="lbl">Time</span>
@@ -127,6 +129,7 @@ const ModePose = (() => {
       cooldownUntilMs: 0,
       raw: { pose: NONE, sinceMs: 0 },          // what the classifier sees right now
       held: { pose: NONE, sinceMs: 0 },         // the Pose that counts (after dwell and hysteresis)
+      heldMissingSinceMs: null,                 // when the seen shape stopped matching the held Pose
       frozen: false,
       lastFistAtMs: -Infinity,
       pinchDrag: null,                          // { startPullOutUm } while a live pinch-drag is going
@@ -146,6 +149,7 @@ const ModePose = (() => {
   function endHeldPose(s, t) {
     const pose = s.held.pose;
     s.held = { pose: NONE, sinceMs: t };
+    s.heldMissingSinceMs = null;
     if (pose === 'fist') { s.frozen = false; fire(s, t, 'unfreeze'); }
     if (pose === 'pinch' && s.pinchDrag) {
       const slippedIntoV = s.raw.pose === 'V-sign';
@@ -161,6 +165,7 @@ const ModePose = (() => {
 
   function startHeldPose(s, pose, t) {
     s.held = { pose, sinceMs: t };
+    s.heldMissingSinceMs = null;
     if (pose === 'fist') {
       s.frozen = true;
       fire(s, t, 'freeze');
@@ -190,8 +195,8 @@ const ModePose = (() => {
 
   // Move time forward to t, applying any dwell or release that completes on the way.
   function advanceTo(s, t) {
-    if (s.raw.pose !== s.held.pose && s.held.pose !== NONE) {
-      const releaseAt = s.raw.sinceMs + RELEASE_DWELL_MS;
+    if (s.held.pose !== NONE && s.heldMissingSinceMs !== null) {
+      const releaseAt = s.heldMissingSinceMs + RELEASE_DWELL_MS;
       if (t >= releaseAt) endHeldPose(s, releaseAt);
     }
     if (s.held.pose === NONE && s.raw.pose !== NONE) {
@@ -269,7 +274,11 @@ const ModePose = (() => {
     advanceTo(s, input.atMs);
     switch (input.kind) {
       case 'pose':
-        if (input.pose !== s.raw.pose) s.raw = { pose: input.pose, sinceMs: input.atMs };
+        if (input.pose !== s.raw.pose) {
+          s.raw = { pose: input.pose, sinceMs: input.atMs };
+          if (input.pose === s.held.pose) s.heldMissingSinceMs = null;
+          else if (s.heldMissingSinceMs === null) s.heldMissingSinceMs = input.atMs;
+        }
         advanceTo(s, input.atMs);
         break;
       case 'tick': break;
@@ -307,6 +316,7 @@ if (typeof document !== 'undefined') {
   }
   function wait(ms) { send({ kind: 'tick', atMs: state.nowMs + ms }); }
   const actions = {
+    show: (pose) => send({ kind: 'pose', pose }),
     hold: (pose) => { send({ kind: 'pose', pose }); wait(HOLD_MS); },
     flick: (pose) => { const back = state.raw.pose; send({ kind: 'pose', pose }); wait(FLICK_MS); send({ kind: 'pose', pose: back }); },
     wait: (ms) => wait(ms),
@@ -350,6 +360,7 @@ if (typeof document !== 'undefined') {
   for (const p of ModePose.POSES.concat([ModePose.NONE])) {
     const label = p === ModePose.NONE ? 'no Pose / hand lost' : p;
     const b = document.createElement('button'); b.textContent = label; b.onclick = () => act('hold', p); $('poseButtons').append(b);
+    const sh = document.createElement('button'); sh.textContent = label; sh.onclick = () => act('show', p); $('showButtons').append(sh);
     if (p !== ModePose.NONE) { const f = document.createElement('button'); f.textContent = label; f.onclick = () => act('flick', p); $('flickButtons').append(f); }
   }
   document.querySelectorAll('[data-wait]').forEach((b) => b.onclick = () => act('wait', +b.dataset.wait));
@@ -358,16 +369,16 @@ if (typeof document !== 'undefined') {
   document.querySelectorAll('[data-swipe]').forEach((b) => b.onclick = () => act('swipe', +b.dataset.swipe));
   document.querySelector('[data-input="twist"]').onclick = () => act('twist');
   $('reset').onclick = reset;
-  $('policy').onchange = reset;
+  $('policy').onchange = () => showScenario(current);
 
   // Guided scenarios
-  const H = (p) => ['hold', p, `Hold ${p}`], F = (p) => ['flick', p, `Flick ${p} (60 ms)`], W = (ms) => ['wait', ms, `Wait ${ms} ms`];
+  const S = (p) => ['show', p, `Show ${p} (no time passes)`], H = (p) => ['hold', p, `Hold ${p} (200 ms)`], F = (p) => ['flick', p, `Flick ${p} (60 ms)`], W = (ms) => ['wait', ms, `Wait ${ms} ms`];
   const M = (d) => ['move', d, `Move hand ${d}`], T = ['twist', null, 'Twist / tilt wrist'];
   const TWO = (a) => ['two', a, a ? 'Two hands pull apart' : 'Two hands push together'], SW = (d) => ['swipe', d, d > 0 ? 'Swipe right' : 'Swipe left'];
   const toPick = [H('V-sign'), W(1000)], toSlice = [H('V-sign'), W(1000), H('open palm'), H('V-sign'), W(1000)];
   const SCENARIOS = [
     { name: 'Navigate', text: 'Happy path in Navigate: open palm orbits and spins, two hands zoom, a swipe goes to the next Microstructure. Watch the dwell: nothing moves until the open palm has been held 150 ms.',
-      steps: [H('open palm'), M('right'), M('up'), T, TWO(true), SW(1)] },
+      steps: [S('open palm'), M('right'), W(100), M('right'), W(100), M('right'), M('up'), T, TWO(true), SW(1)] },
     { name: 'Pick', text: 'Happy path in Pick: point to highlight, pinch to select, drag to Pull-out, open the hand to end the drag, then Explode with two hands. Watch that the Highlighted Grain survives the short gap between point and pinch.',
       steps: [...toPick, H('point'), M('right'), H('pinch'), M('right'), M('right'), H('open palm'), TWO(true), TWO(true)] },
     { name: 'Slice', text: 'Happy path in Slice: a flat palm raises and lowers the Slice plane, and a tilt snaps its normal to the next axis.',
