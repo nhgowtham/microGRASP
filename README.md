@@ -2,6 +2,10 @@
 
 Hand-gesture viewer for 3D grain microstructures of metals. See `plan.md` for the plan.
 
+To use it (loading, converting, the Gallery, each supported format), read the
+[user guide](docs/user-guide.md); print the [gesture card](web/public/gesture-card.html) for the
+Gestures of each Mode.
+
 ## Python core
 
 The `micrograsp` package lives in `python/micrograsp` and is managed with [uv](https://docs.astral.sh/uv/).
