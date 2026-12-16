@@ -31,7 +31,13 @@ pnpm lint && pnpm test && pnpm build
 To view a Microstructure, convert it and open the Bundle in the web app: drop the Bundle folder
 (or a .zip of it) on the page, or link to one with `?bundle=<url>`. Drag to orbit, scroll to zoom.
 Link to a Gallery with `?gallery=<url of gallery.json>` and step through it with the left and right
-arrow keys; the next Microstructure is preloaded.
+arrow keys; the next Microstructure is preloaded. Without `?bundle=` or `?gallery=`, the page opens
+the curated Gallery in `web/public/gallery/`.
+
+The curated Gallery holds generated Microstructures only (Neper, DREAM.3D and DAMASK), and each
+Bundle's `metadata.generated_by` records the tool and commands that made it. Regenerate it with
+`uv run python gallery/generate.py`, which needs Neper, DREAM.3D's `PipelineRunner` and a Python
+with DAMASK on `PATH` (or named by `NEPER`, `PIPELINE_RUNNER` and `DAMASK_PYTHON`).
 
 ```sh
 uv run micrograsp convert examples/dream3d/synthetic_cubic_24x20x16.dream3d

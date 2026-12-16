@@ -13,6 +13,8 @@ export interface AppDependencies {
    * Gallery whose gallery.json is at url.
    */
   search: string;
+  /** The Gallery opened when the query string names no Bundle or Gallery, such as the site's own. */
+  galleryUrl?: string;
   fetchFile?: typeof fetch;
 }
 
@@ -73,7 +75,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
 
   const query = new URLSearchParams(dependencies.search);
   const bundleUrl = query.get("bundle");
-  const galleryUrl = query.get("gallery");
+  const galleryUrl =
+    query.get("gallery") ?? (bundleUrl === null ? (dependencies.galleryUrl ?? null) : null);
   if (galleryUrl !== null) {
     void open(galleryUrl, async () => {
       gallery = await openGallery(galleryUrl, dependencies.fetchFile);

@@ -21,6 +21,7 @@
   },
   "colours": "sRGB, components in [0, 1]; ipf_x/ipf_y/ipf_z: crystal direction parallel to the sample axis, orix IPFColorKeyTSL for the phase's Laue group; phase: one colour per phase; random: contrast colour from the grain ID",
   "scaled_down": null,
+  "generated_by": null,
   "id_volume": {
    "file": "ids.bin",
    "dtype": "uint16",
