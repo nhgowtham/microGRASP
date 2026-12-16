@@ -114,8 +114,8 @@ describe("switching Mode", () => {
 describe("a V-sign made straight out of a pinch in Pick", () => {
   /**
    * Replay a recording from Pick Mode with Grain 7 selected and pulled out by [3, -2, 5] µm,
-   * dragging it to [40, 0, 0] µm once the pinch is held. The drag is run directly here: it
-   * stands in for the pinch-and-drag Pull-out, which the Session does not do yet.
+   * dragging it to [40, 0, 0] µm once the pinch is held. The drag is run directly here, as a
+   * pullOut Command; session-explode.test.ts replays a real pinch-and-drag into a V-sign.
    */
   function pinchAndDrag(name: string): { session: Session; commands: Command[] } {
     const session = createSession();

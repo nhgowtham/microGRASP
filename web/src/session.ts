@@ -6,12 +6,16 @@
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
  * the S key, moves to the next Mode on a V-sign or the V key, in Navigate Mode orbits, spins
  * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
- * finger or the mouse and selects it with a pinch or a click, and in Slice Mode moves and
- * tilts the Slice plane with an open palm.
+ * finger or the mouse and selects it with a pinch or a click, pulls the Selected Grain out with a
+ * pinch-and-drag and Explodes the Grains with two open hands, and in Slice Mode moves and tilts
+ * the Slice plane with an open palm. It eases Explode and Pull-out, as it damps the camera, for
+ * the viewer to draw.
  */
 import type { ColourMode } from "./bundle";
-import { presenterHands, type HandFrame, type Hands } from "./hands";
-import { createNavigator } from "./navigate";
+import { presenterHands, type HandFrame, type Hands, type TrackedHand } from "./hands";
+import { createExploder } from "./explode";
+import { imagePoint } from "./hand-motion";
+import { createNavigator, type NavigatingHand } from "./navigate";
 import { createPoseTracker, type Pose, type PoseUpdate } from "./poses";
 import { createSlicer } from "./slice";
 
@@ -93,8 +97,14 @@ export interface ViewState {
   highlightedGrainId: number | null;
   /** The Selected Grain; selecting another one puts the Pull-out back. */
   selectedGrainId: number | null;
+  /** The Explode amount the Commands set: 0 is assembled. */
   explodeAmount: number;
+  /** The Pull-out the Commands set, in µm in the sample frame. */
   pullOutOffsetUm: [number, number, number];
+  /** The Explode amount as shown now, eased towards explodeAmount. */
+  easedExplodeAmount: number;
+  /** The Pull-out as shown now, eased towards pullOutOffsetUm. */
+  easedPullOutOffsetUm: [number, number, number];
   slicePlane: SlicePlane | null;
   /** The hands of the latest hand frame: Presenter hands, and ignored ones to mark. */
   hands: Hands;
@@ -127,10 +137,13 @@ export interface Session {
    * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
    * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
    * Pose made in that time acts only once released and made again. A pinch in Pick that goes straight
-   * into a V-sign has its Pull-out put back to where it was when the pinch began.
+   * into a V-sign has its Pull-out put back to where it was when the pinch began. In Pick, a
+   * pinch held with a Selected Grain drags it: once the pinch has moved past a small slop, the
+   * Pull-out follows it on the view. Two open palms Explode the Grains as they spread apart and
+   * reassemble them as they come together (see explode.ts).
    */
   handleHands(frame: HandFrame): Command[];
-  /** Advance the damped camera by dtS seconds; call once per frame. */
+  /** Advance the damped camera, Explode and Pull-out by dtS seconds; call once per frame. */
   tick(dtS: number): void;
 }
 
@@ -138,6 +151,8 @@ export interface Session {
 export interface SessionDependencies {
   /** The ID of the Grain drawn at point on the view (ray-cast into the scene), or null for none. */
   grainAt(point: ViewPoint): number | null;
+  /** The radius of the shown Microstructure's bounding sphere, in µm; scales a Pull-out drag. */
+  radiusUm?(): number;
 }
 
 const ORBIT_RAD_PER_PX = Math.PI / 400;
@@ -148,6 +163,16 @@ const MIN_DISTANCE_REL = 1.2;
 const MAX_DISTANCE_REL = 20;
 // Time constant of the exponential easing towards the camera goal.
 const DAMPING_TIME_S = 0.1;
+/** Time constant of the easing of Explode and Pull-out, slower than the camera's so it reads on a big screen. */
+const GRAIN_EASING_TIME_S = 0.15;
+/** A pinch must move this far, in image heights, before it drags, so a still pinch does not. */
+const DRAG_SLOP_IMAGE_HEIGHTS = 0.03;
+/**
+ * A drag of one image height moves the Selected Grain by this many camera distances. The view
+ * at the Microstructure's centre is about 0.63 camera distances high (35° field of view), so the
+ * Grain moves about twice as far as the pinch does on the view, and a short drag pulls it clear.
+ */
+const PULL_OUT_PER_IMAGE_HEIGHT = 1.25;
 /** A press and release of the mouse that moved it less than this is a click, not a drag. */
 const CLICK_SLOP_PX = 4;
 /** A fist made within this time of the last fist made is a double fist: it resets the camera. */
@@ -159,7 +184,9 @@ const DOUBLE_FIST_WINDOW_MS = 700;
 const MODE_COOLDOWN_MS = 400;
 const COLOUR_MODES: readonly ColourMode[] = ["ipfX", "ipfY", "ipfZ", "phase", "random"];
 const MODES: readonly Mode[] = ["navigate", "pick", "slice"];
-const INDEX_TIP = 8; // landmark index in MediaPipe's hand model
+// Landmark indices in MediaPipe's hand model.
+const THUMB_TIP = 4;
+const INDEX_TIP = 8;
 
 function isometricCamera(): CameraState {
   return { azimuthRad: Math.PI / 4, polarRad: Math.acos(1 / Math.sqrt(3)), distanceRel: 3 };
@@ -188,6 +215,8 @@ function grainViewOfNewMicrostructure(): Omit<
     selectedGrainId: null,
     explodeAmount: 0,
     pullOutOffsetUm: [0, 0, 0],
+    easedExplodeAmount: 0,
+    easedPullOutOffsetUm: [0, 0, 0],
     slicePlane: null,
   };
 }
@@ -197,7 +226,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export function createSession(
-  { grainAt }: SessionDependencies = { grainAt: () => null },
+  { grainAt, radiusUm = () => 1 }: SessionDependencies = { grainAt: () => null },
 ): Session {
   const goal = isometricCamera();
   const view: ViewState = {
@@ -212,6 +241,7 @@ export function createSession(
   };
   const poseTracker = createPoseTracker();
   const navigator = createNavigator();
+  const exploder = createExploder();
   const slicer = createSlicer();
   let dragFromPx: { xPx: number; yPx: number } | null = null;
   /** How far the mouse has moved since it was pressed, in pixels along x plus y. */
@@ -230,6 +260,8 @@ export function createSession(
   const deadIds = new Set<number>();
   /** The Pull-out when the pinch now held in Pick began, while there is one. */
   let pinchFromUm: [number, number, number] | null = null;
+  /** The hand dragging the Selected Grain, where its pinch began, and whether it has moved off. */
+  let drag: { id: number; from: [number, number]; moving: boolean } | null = null;
 
   function apply(command: Command): void {
     switch (command.type) {
@@ -267,6 +299,7 @@ export function createSession(
         // The Pull-out belongs to the Grain it moved; another Grain starts in its place.
         if (command.grainId !== view.selectedGrainId) {
           view.pullOutOffsetUm = [0, 0, 0];
+          view.easedPullOutOffsetUm = [0, 0, 0];
         }
         view.selectedGrainId = command.grainId;
         return;
@@ -311,6 +344,49 @@ export function createSession(
   /** Make the Highlighted Grain, or none, the Selected Grain. */
   function selectHighlighted(): Command[] {
     const command: Command = { type: "selectGrain", grainId: view.highlightedGrainId };
+    apply(command);
+    return [command];
+  }
+
+  /** Where a pinch is: between the thumb and index fingertips, in image heights (x by the aspect). */
+  function pinchPoint(hand: TrackedHand, imageAspect: number): [number, number] {
+    const [tx, ty] = imagePoint(hand, THUMB_TIP, imageAspect);
+    const [ix, iy] = imagePoint(hand, INDEX_TIP, imageAspect);
+    return [(tx + ix) / 2, (ty + iy) / 2];
+  }
+
+  /**
+   * Drag the Selected Grain with the pinch that began the drag: move it from where it was when
+   * the pinch began, along the camera's right and up as the pinch moves on the (mirrored) view.
+   */
+  function dragCommands(update: PoseUpdate, imageAspect: number): Command[] {
+    const hand = update.presenterHands.find(
+      ({ id, shown }, i) => id === drag?.id && shown === "pinch" && update.presenterPoses[i] === "pinch",
+    );
+    if (drag === null || pinchFromUm === null || hand === undefined) {
+      return [];
+    }
+    const [x, y] = pinchPoint(hand.smoothed, imageAspect);
+    // The view mirrors the camera image, and image y runs down.
+    const rightImageHeights = -(x - drag.from[0]);
+    const upImageHeights = -(y - drag.from[1]);
+    drag.moving ||= Math.hypot(rightImageHeights, upImageHeights) >= DRAG_SLOP_IMAGE_HEIGHTS;
+    if (!drag.moving) {
+      return [];
+    }
+    const { azimuthRad: a, polarRad: p, distanceRel } = view.camera;
+    const right = [-Math.sin(a), Math.cos(a), 0];
+    const up = [-Math.cos(p) * Math.cos(a), -Math.cos(p) * Math.sin(a), Math.sin(p)];
+    const umPerImageHeight = PULL_OUT_PER_IMAGE_HEIGHT * distanceRel * radiusUm();
+    const from = pinchFromUm;
+    const offsetUm = from.map(
+      (value, axis) =>
+        value + ((right[axis] ?? 0) * rightImageHeights + (up[axis] ?? 0) * upImageHeights) * umPerImageHeight,
+    ) as [number, number, number];
+    if (offsetUm.every((value, axis) => value === view.pullOutOffsetUm[axis])) {
+      return [];
+    }
+    const command: Command = { type: "pullOut", offsetUm };
     apply(command);
     return [command];
   }
@@ -426,6 +502,7 @@ export function createSession(
           commands.push({ type: "pullOut", offsetUm: pinchFromUm });
         }
         pinchFromUm = null;
+        drag = null;
       }
       pinchWasHeld = pinchHeld;
       const vSignHeld = update.heldPoses.includes("vSign");
@@ -445,22 +522,39 @@ export function createSession(
       }
       if (pinchStarts && view.mode === "pick" && view.selectedGrainId !== null) {
         pinchFromUm = view.pullOutOffsetUm;
+        const pinching = update.presenterHands.find(
+          ({ shown }, i) => shown === "pinch" && update.presenterPoses[i] === "pinch",
+        );
+        drag =
+          pinching === undefined
+            ? null
+            : { id: pinching.id, from: pinchPoint(pinching.smoothed, frame.imageAspect), moving: false };
+      }
+      if (picking) {
+        commands.push(...dragCommands(update, frame.imageAspect));
       }
       const following = !view.frozen && frame.timeMs >= cooldownUntilMs;
-      const hands = following
+      const hands: NavigatingHand[] = following
         ? update.presenterHands.map(({ id, smoothed, shown }, i) => {
             // A held Pose outlasts its shape by the release dwell; a hand that has started to
-            // change shape (a thumbs-up turns the whole hand) must not move the camera.
+            // change shape (a thumbs-up turns the whole hand) must not move anything.
             const pose = update.presenterPoses[i] ?? null;
             return { id, smoothed, pose: shown === pose && !deadIds.has(id) ? pose : null };
           })
         : [];
+      const explodes = exploder.update(
+        frame.timeMs,
+        frame.imageAspect,
+        view.mode === "pick" ? hands : [],
+        view.explodeAmount,
+      );
+      explodes.forEach(apply);
       const moves = [
         ...navigator.update(frame.timeMs, frame.imageAspect, view.mode === "navigate" ? hands : []),
         ...slicer.update(frame.imageAspect, view.mode === "slice" ? hands : [], view.slicePlane),
       ];
       moves.forEach(apply);
-      return [...commands, ...moves];
+      return [...commands, ...explodes, ...moves];
     },
     tick(dtS) {
       const step = 1 - Math.exp(-dtS / DAMPING_TIME_S);
@@ -468,6 +562,11 @@ export function createSession(
       camera.azimuthRad += (goal.azimuthRad - camera.azimuthRad) * step;
       camera.polarRad += (goal.polarRad - camera.polarRad) * step;
       camera.distanceRel += (goal.distanceRel - camera.distanceRel) * step;
+      const grainStep = 1 - Math.exp(-dtS / GRAIN_EASING_TIME_S);
+      view.easedExplodeAmount += (view.explodeAmount - view.easedExplodeAmount) * grainStep;
+      view.easedPullOutOffsetUm = view.easedPullOutOffsetUm.map(
+        (value, axis) => value + ((view.pullOutOffsetUm[axis] ?? value) - value) * grainStep,
+      ) as [number, number, number];
     },
   };
 }

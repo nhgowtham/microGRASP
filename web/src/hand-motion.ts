@@ -1,6 +1,6 @@
 /**
  * Hand motion: where a Presenter hand is and how it is turned in the camera image, for the
- * Modes that follow a moving hand (Navigate and Slice). Pure logic, with no DOM or MediaPipe.
+ * Modes that follow a moving hand (Navigate, Pick and Slice). Pure logic, with no DOM or MediaPipe.
  */
 import type { TrackedHand } from "./hands";
 

@@ -59,7 +59,10 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     return;
   }
   const viewer = createViewer(renderer);
-  const session = createSession({ grainAt: (point) => viewer.grainAt(point) });
+  const session = createSession({
+    grainAt: (point) => viewer.grainAt(point),
+    radiusUm: () => viewer.radiusUm(),
+  });
   const legend = createLegend();
   const hud = createHud(legend.element);
   hud.showMode(session.view.mode);
