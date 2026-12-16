@@ -13,3 +13,14 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
+
+## Web app
+
+The viewer lives in `web/` (pnpm, Vite, TypeScript strict, vitest).
+
+```sh
+cd web
+pnpm install
+pnpm dev
+pnpm lint && pnpm test && pnpm build
+```
