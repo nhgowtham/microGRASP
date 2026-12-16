@@ -194,3 +194,13 @@ describe("the colour-mode key", () => {
     expect(session.view.colourMode).toBe("ipfZ");
   });
 });
+
+describe("the snapshot key", () => {
+  it("emits the same snapshot Command as a thumbs-up, and changes nothing in the view", () => {
+    const session = createSession();
+    const before = structuredClone(session.view);
+
+    expect(session.handleKey({ key: "s" })).toEqual([{ type: "snapshot" }]);
+    expect(session.view).toEqual(before);
+  });
+});

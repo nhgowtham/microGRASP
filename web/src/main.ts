@@ -8,12 +8,26 @@ if (root === null) {
 }
 mountApp(root, {
   createRenderer: (canvas) => {
-    // alpha: a transparent background, so snapshots can later be pasted onto slides.
+    // alpha: a transparent background, so snapshots can be pasted onto slides.
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     return {
       setSize: (widthPx, heightPx) => renderer.setSize(widthPx, heightPx, false),
+      getPixelRatio: () => renderer.getPixelRatio(),
+      setPixelRatio: (ratio) => renderer.setPixelRatio(ratio),
+      setClearAlpha: (alpha) => renderer.setClearAlpha(alpha),
       render: (scene, camera) => renderer.render(scene, camera),
+      // toBlob copies the canvas in the task that drew it, before the frame is cleared.
+      toPng: () =>
+        new Promise((resolve, reject) => {
+          canvas.toBlob((png) => {
+            if (png === null) {
+              reject(new Error("the canvas is empty"));
+            } else {
+              resolve(png);
+            }
+          }, "image/png");
+        }),
     };
   },
   search: window.location.search,
@@ -21,13 +35,16 @@ mountApp(root, {
   galleryUrl: "gallery/gallery.json",
   // Loaded on demand, so the page and the mouse work before MediaPipe has downloaded.
   startTracker: async (onFrame) => (await import("./tracker")).startTracker(onFrame),
-  saveFile: (name, text) => {
-    // A download is the only way a web page can write a file to the user's computer.
-    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(url);
-  },
+  saveFile: (name, text) => download(name, new Blob([text], { type: "application/json" })),
+  savePicture: download,
 });
+
+/** Save contents as a file called name: the only way a web page can write to the user's computer. */
+function download(name: string, contents: Blob): void {
+  const url = URL.createObjectURL(contents);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}

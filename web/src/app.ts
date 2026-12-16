@@ -5,12 +5,14 @@ import { loadBundleFromHelper } from "./helper";
 import { createLegend } from "./legend";
 import { createHud, type Hud } from "./hud";
 import { createRecorder, type Recorder } from "./rehearsal";
-import { createSession, type Session } from "./session";
+import { createSession, type Command, type Session } from "./session";
 import { strings } from "./strings";
 import { createViewer, type FrameRenderer } from "./viewer";
 
 const REHEARSAL_KEY = "r";
 const MISFIRE_KEY = "m";
+/** A snapshot is drawn at this many times the screen's resolution, sharp enough for a slide. */
+const SNAPSHOT_SCALE = 3;
 
 export interface AppDependencies {
   /** Make the WebGL renderer that draws into canvas (the GPU boundary). */
@@ -30,6 +32,8 @@ export interface AppDependencies {
   startTracker?(onFrame: (frame: HandFrame) => void): Promise<void>;
   /** Save text as a file called name on the user's computer (a rehearsal recording). */
   saveFile?(name: string, text: string): void;
+  /** Save a PNG snapshot called name on the user's computer. */
+  savePicture?(name: string, png: Blob): void;
 }
 
 /**
@@ -62,7 +66,21 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   root.append(hud.element);
   let shown: Bundle | null = null;
   const rehearsal = createRehearsalMode(root, dependencies.saveFile);
-  startHandTracking(root, session, hud, dependencies.startTracker, rehearsal.record);
+  const takeSnapshot = (command: Command): void => {
+    if (command.type !== "snapshot") {
+      return;
+    }
+    const png = viewer.snapshot(session.view, canvas.clientWidth, canvas.clientHeight, SNAPSHOT_SCALE);
+    // A name that sorts by time and is safe on every file system.
+    const name = `micrograsp-snapshot-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+    png.then(
+      (picture) => dependencies.savePicture?.(name, picture),
+      (error: unknown) => {
+        status.textContent = strings.snapshotFailed(String(error));
+      },
+    );
+  };
+  startHandTracking(root, session, hud, dependencies.startTracker, rehearsal.record, takeSnapshot);
 
   let gallery: Gallery | null = null;
   // Counts opens, so a slow load finishing after a newer one has started is not shown.
@@ -150,6 +168,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
       return;
     }
     for (const command of session.handleKey({ key })) {
+      takeSnapshot(command);
       const current = gallery;
       if (command.type === "nextColourMode" && shown !== null) {
         legend.show(shown, session.view.colourMode);
@@ -188,6 +207,7 @@ function startHandTracking(
   hud: Hud,
   startTracker: AppDependencies["startTracker"],
   onFrame: (frame: HandFrame) => void,
+  onCommand: (command: Command) => void,
 ): void {
   if (startTracker === undefined) {
     return;
@@ -198,7 +218,7 @@ function startHandTracking(
   root.append(cameraStatus);
   startTracker((frame) => {
     onFrame(frame);
-    session.handleHands(frame);
+    session.handleHands(frame).forEach(onCommand);
     hud.drawHands(session.view.hands);
   }).catch((error: unknown) => {
     cameraStatus.textContent = trackerMessage(error);
