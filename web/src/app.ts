@@ -203,6 +203,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     lastFrameMs = nowMs;
     viewer.render(session.view, canvas.clientWidth, canvas.clientHeight);
     hud.showMode(session.view.mode);
+    hud.showGrain(shown, session.view.selectedGrainId, session.view.colourMode);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
