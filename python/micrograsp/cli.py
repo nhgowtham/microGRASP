@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from micrograsp.convert import convert
+from micrograsp.desktop import BUNDLED_WEB_APP, open_window, run_desktop
 from micrograsp.gallery import GALLERY_FILE, write_gallery
 from micrograsp.info import describe
 from micrograsp.server import DEFAULT_PORT, default_cache_dir, make_server
@@ -53,6 +54,17 @@ def main() -> None:
         "serve",
         help=f"run the local helper on 127.0.0.1:{DEFAULT_PORT}, so the web app accepts raw files",
     )
+    desktop_parser = commands.add_parser(
+        "desktop",
+        help="open the desktop app: the web app in a window, converting dropped raw files",
+    )
+    desktop_parser.add_argument(
+        "--web-app",
+        type=Path,
+        default=BUNDLED_WEB_APP,
+        help="the built web app to show (default: the one installed with the app; "
+        "from a checkout, web/dist after `pnpm build`)",
+    )
     args = parser.parse_args()
 
     if args.command == "convert":
@@ -94,3 +106,28 @@ def main() -> None:
             pass
         finally:
             server.server_close()
+    elif args.command == "desktop":
+        web_app: Path = args.web_app
+        if not (web_app / "index.html").is_file():
+            parser.exit(
+                1,
+                f"micrograsp desktop: no built web app in {web_app}; run `pnpm build` in web/ "
+                "and pass --web-app web/dist\n",
+            )
+        try:
+            helper = make_server(default_cache_dir(), version("micrograsp"))
+        except OSError as error:
+            parser.exit(
+                1,
+                f"micrograsp desktop: cannot run the helper on 127.0.0.1:{DEFAULT_PORT} "
+                f"({error.strerror}); close `micrograsp serve` or the other microGRASP window "
+                "using it\n",
+            )
+        try:
+            run_desktop(helper, web_app, open_window)
+        except ImportError as error:
+            parser.exit(
+                1,
+                f"micrograsp desktop: {error}; install the desktop extra "
+                "(`uv sync --extra desktop`)\n",
+            )

@@ -5,14 +5,13 @@
  * this module with recorded or synthetic frames.
  */
 import { HandLandmarker } from "@mediapipe/tasks-vision";
-// The Wasm runtime ships with the app (not from a CDN), so the desktop app works offline.
+// The Wasm runtime and the hand model ship with the app (not from a CDN), so the desktop app
+// works offline. The model is Google's hand landmark model (float16, about 7.8 MB), fetched into
+// web/models/ before each build by scripts/fetch-hand-model.mjs.
 import wasmLoaderUrl from "@mediapipe/tasks-vision/vision_wasm_internal.js?url";
 import wasmBinaryUrl from "@mediapipe/tasks-vision/vision_wasm_internal.wasm?url";
+import handModelUrl from "../models/hand_landmarker.task?url";
 import { TrackerError, type HandFrame } from "./hands";
-
-/** Google's published hand landmark model (float16, about 7.8 MB). */
-const HAND_MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
 // More than the two Presenter hands, so the Presenter-hand filter, not MediaPipe, decides
 // which hands count: with a limit of two, a hand in the front row could displace the presenter's.
@@ -84,7 +83,7 @@ async function createLandmarker(): Promise<HandLandmarker> {
     return await HandLandmarker.createFromOptions(
       { wasmLoaderPath: wasmLoaderUrl, wasmBinaryPath: wasmBinaryUrl },
       {
-        baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" },
+        baseOptions: { modelAssetPath: handModelUrl, delegate: "GPU" },
         runningMode: "VIDEO",
         numHands: MAX_TRACKED_HANDS,
       },
