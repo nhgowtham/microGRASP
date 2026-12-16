@@ -160,6 +160,89 @@ h1 {
   transform: translate(-50%, -50%);
 }
 
+/* The tutorial sits at top left, below the title, clear of the Mode badge and the legend. */
+.tutorial-open,
+.tutorial {
+  position: absolute;
+  top: 2.5rem;
+  left: 1rem;
+  pointer-events: auto; /* its buttons take clicks; the rest of the HUD lets them through */
+}
+
+.tutorial-open {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tutorial {
+  max-width: 26rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 75%);
+  font-size: 1.1rem;
+}
+
+.tutorial-open[hidden],
+.tutorial[hidden] {
+  display: none;
+}
+
+.tutorial h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.4rem;
+}
+
+.tutorial p {
+  margin: 0 0 0.5rem;
+}
+
+.tutorial dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.8rem;
+  margin: 0 0 0.75rem;
+}
+
+.tutorial dt {
+  font-weight: 700;
+}
+
+.tutorial dd {
+  margin: 0;
+}
+
+.tutorial a {
+  color: #4fc3f7;
+}
+
+.tutorial-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.tutorial-buttons button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 10%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tutorial-progress,
+.tutorial-keys {
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
 .hand-overlay,
 .hand-skeletons,
 .ignored-hand-tags {

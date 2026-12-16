@@ -2,8 +2,9 @@
  * HUD: everything drawn over the viewer. The layout (where each piece sits, how big it is) is
  * in the `.hud` rules of style.css, so another layout means changing this module and those
  * rules only. The current layout floats one piece per corner of a full-screen viewer: the Mode
- * badge large at top centre, the legend and IPF key top right, the Grain info card bottom
- * right, and the hand overlay over the whole view.
+ * badge large at top centre, the tutorial (tutorial.ts) top left below the title, the legend
+ * and IPF key top right, the Grain info card bottom right, and the hand overlay over the whole
+ * view.
  */
 import type { Bundle, ColourMode, Grain } from "./bundle";
 import type { Hands } from "./hands";

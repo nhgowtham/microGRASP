@@ -7,6 +7,7 @@ import { createHud, type Hud } from "./hud";
 import { createRecorder, type Recorder } from "./rehearsal";
 import { createSession, type Command, type Session } from "./session";
 import { strings } from "./strings";
+import { createTutorial } from "./tutorial";
 import { createViewer, type FrameRenderer } from "./viewer";
 
 const REHEARSAL_KEY = "r";
@@ -66,6 +67,8 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   const legend = createLegend();
   const hud = createHud(legend.element);
   hud.showMode(session.view.mode);
+  const tutorial = createTutorial();
+  hud.element.append(tutorial.element);
   root.append(hud.element);
   let shown: Bundle | null = null;
   const rehearsal = createRehearsalMode(root, dependencies.saveFile);
@@ -190,6 +193,11 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     }
     // Letter keys work with Caps Lock or Shift; named keys such as ArrowRight stay as they are.
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    // The tutorial takes its keys first, so the arrow keys step it rather than the Gallery.
+    if (tutorial.handleKey(key)) {
+      event.preventDefault();
+      return;
+    }
     if (rehearsal.handleKey(key)) {
       return;
     }
