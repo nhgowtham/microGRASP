@@ -31,7 +31,7 @@ A tracked hand that appears larger than the size threshold, roughly one within 2
 _Avoid_: Active hand, user hand
 
 **Pose**:
-A static hand shape: fist, open palm, point, pinch, V-sign or thumbs up.
+A static hand shape: fist, open palm, point, pinch, V-sign, thumbs up or little finger (the little finger alone held up, the thumb and other fingers curled).
 _Avoid_: Hand sign, gesture (for static shapes)
 
 **Gesture**:
@@ -47,7 +47,7 @@ The Grain currently under the pointing cursor, before any pinch.
 _Avoid_: Hovered, active
 
 **Selected Grain**:
-The one Grain picked with a pinch, whose info card is shown.
+The one Grain picked with a pinch, whose info card is shown; a held little-finger Pose deselects it.
 _Avoid_: Active grain, picked grain, focused grain
 
 **Command**:

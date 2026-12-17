@@ -102,7 +102,8 @@ lists every Gesture; in short:
 - **Pick**: point at a Grain to highlight it, pinch to select it and show its info card (phase,
   Euler angles, volume, equivalent diameter, neighbours, and where its orientation falls on the IPF
   key), pinch and drag to pull it out, spread two open palms to Explode the Grains. A pinch over the
-  background leaves the Selected Grain selected.
+  background leaves the Selected Grain selected; hold up the little finger alone (thumb and the
+  other fingers curled) to deselect it, which also puts it back in its place.
 - **Slice**: raise or lower an open palm to move the Slice plane, tilt it to turn the plane to the
   next sample axis. The Cap shows the Grains where the plane passes, like an EBSD map.
 - **In every Mode**: hold a fist to freeze the view, make a fist twice quickly (within 0.7 s) to reset

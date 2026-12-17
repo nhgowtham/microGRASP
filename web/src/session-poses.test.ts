@@ -50,6 +50,7 @@ describe("a Pose that is held", () => {
     ["pose-pinch.json", "pinch"],
     ["pose-v-sign.json", "vSign"],
     ["pose-thumbs-up.json", "thumbsUp"],
+    ["pose-little-finger.json", "littleFinger"],
   ])("is recognised: %s as %s, between open palms", (name, pose) => {
     const steps = replayFixture(name);
 
@@ -86,8 +87,8 @@ describe("a held thumbs-up", () => {
 
 describe("a hand passing briefly through a Pose", () => {
   it("does not trigger it: no Pose is ever held", () => {
-    // passing-through-poses.json: a relaxed hand, which shows no Pose, passes through each of
-    // the six Poses for about 100 ms, with 400 ms of relaxed hand in between.
+    // passing-through-poses.json: a relaxed hand, which shows no Pose, passes through six of
+    // the seven Poses (not the little finger) for about 100 ms, with 400 ms of relaxed hand in between.
     const steps = replayFixture("passing-through-poses.json");
 
     expect(steps.every(({ view }) => view.poses.every((pose) => pose === null))).toBe(true);

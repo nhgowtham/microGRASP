@@ -194,3 +194,63 @@ describe("the V key", () => {
     expect(session.view.mode).toBe("pick");
   });
 });
+
+describe("a held little-finger Pose", () => {
+  /** A Session in mode with Grain 3 selected and pulled out. */
+  function sessionWithPulledOutGrain(mode: Session["view"]["mode"]): Session {
+    const session = createSession({ grainAt });
+    while (session.view.mode !== mode) {
+      session.run({ type: "nextMode" });
+    }
+    session.run({ type: "selectGrain", grainId: 3 });
+    session.run({ type: "pullOut", offsetUm: [10, 0, 0] });
+    return session;
+  }
+
+  it("clears the Selected Grain and its Pull-out in Pick, once, however long it is held", () => {
+    // pose-little-finger.json: open palm to 400 ms, little finger held to 1000 ms, open palm after.
+    const session = sessionWithPulledOutGrain("pick");
+
+    const steps = replayFixture("pose-little-finger.json", session);
+
+    const deselections = commandsOf(steps, "selectGrain");
+    expect(deselections.map(({ command }) => command)).toEqual([{ type: "selectGrain", grainId: null }]);
+    // After the 150 ms dwell, plus a frame or two of smoothing.
+    expect(deselections[0]?.timeMs).toBeGreaterThanOrEqual(550);
+    expect(deselections[0]?.timeMs).toBeLessThan(700);
+    expect(session.view.selectedGrainId).toBeNull();
+    expect(session.view.pullOutOffsetUm).toEqual([0, 0, 0]);
+  });
+
+  it.each(["navigate", "slice"] as const)("does nothing in %s", (mode) => {
+    const session = sessionWithPulledOutGrain(mode);
+
+    const steps = replayFixture("pose-little-finger.json", session);
+
+    expect(commandsOf(steps, "selectGrain")).toEqual([]);
+    expect(session.view.selectedGrainId).toBe(3);
+    expect(session.view.pullOutOffsetUm).toEqual([10, 0, 0]);
+  });
+
+  it("does nothing while the view is frozen", () => {
+    const session = sessionWithPulledOutGrain("pick");
+    session.run({ type: "freeze" });
+
+    const steps = replayFixture("pose-little-finger.json", session);
+
+    expect(commandsOf(steps, "selectGrain")).toEqual([]);
+    expect(session.view.selectedGrainId).toBe(3);
+  });
+
+  it("does nothing when made during the Mode cooldown, even once it is over", () => {
+    // mode-v-sign-then-little-finger.json: a V-sign at 400 ms into Pick, straight into a little
+    // finger from 700 to 1300 ms; the switch comes at about 600 ms, so it counts inside the cooldown.
+    const session = sessionWithPulledOutGrain("navigate");
+
+    const steps = replayFixture("mode-v-sign-then-little-finger.json", session);
+
+    expect(steps.flatMap(({ commands }) => commands.map(({ type }) => type))).toEqual(["nextMode"]);
+    expect(session.view.mode).toBe("pick");
+    expect(session.view.selectedGrainId).toBe(3);
+  });
+});

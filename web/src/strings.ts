@@ -120,6 +120,7 @@ export const strings = {
         ["Point", "Highlight the Grain under your fingertip (or the mouse)"],
         ["Pinch", "Select the Highlighted Grain and show its info card (or click); over the background, nothing"],
         ["Pinch and drag", "Pull the Selected Grain out (P key)"],
+        ["Little finger only, held", "Deselect the Selected Grain; it goes back in its place"],
         ["Two open palms, apart or together", "Explode the Grains, or put them back (E key)"],
       ],
     },

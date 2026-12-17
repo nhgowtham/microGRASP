@@ -13,7 +13,7 @@
  */
 import type { Landmark, TrackedHand } from "./hands";
 
-export type Pose = "fist" | "openPalm" | "point" | "pinch" | "vSign" | "thumbsUp";
+export type Pose = "fist" | "openPalm" | "point" | "pinch" | "vSign" | "thumbsUp" | "littleFinger";
 
 export interface PoseUpdate {
   /** The held Pose of each Presenter hand, in the order given; null while it holds none. */
@@ -128,6 +128,12 @@ function classify(hand: TrackedHand, imageAspect: number): Pose | null {
     const thumbUp = -thumbBaseToTip[1] / length(thumbBaseToTip) > THUMB_UP_MIN_COS;
     const thumb = finger(bendRad(p(THUMB_ROOT), p(THUMB_BASE), p(THUMB_TIP)));
     return thumb === "extended" && thumbUp ? "thumbsUp" : "fist";
+  }
+  // Before the pinch: a thumb tucked over the curled index finger may rest near its tip. A thumb
+  // held out as well (the shaka sign) is not this Pose.
+  if ([index, middle, ring].every((f) => f === "curled") && pinky === "extended") {
+    const thumb = finger(bendRad(p(THUMB_ROOT), p(THUMB_BASE), p(THUMB_TIP)));
+    return thumb === "extended" ? null : "littleFinger";
   }
   if (length(sub(p(THUMB_TIP), p(INDEX_TIP))) / palmSize < PINCH_DISTANCE_NORM) {
     return "pinch";
