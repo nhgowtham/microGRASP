@@ -1,10 +1,18 @@
 # microGRASP
 
-Hand-gesture viewer for 3D grain microstructures of metals. See `plan.md` for the plan.
+> [!WARNING]
+> **Early preview, under active development.** microGRASP is not released yet: features, file
+> formats and gestures may change without notice, and you may run into bugs. Try it, and please
+> tell us what works and what doesn't by opening an
+> [issue](https://github.com/nhgowtham/microGRASP/issues).
 
-To use it (loading, converting, the Gallery, each supported format), read the
-[user guide](docs/user-guide.md); print the [gesture card](web/public/gesture-card.html) for the
-Gestures of each Mode.
+Hand-gesture viewer for 3D grain microstructures of metals.
+
+**Try it in your browser:** <https://nhgowtham.github.io/microGRASP/> (Chrome or Edge, with a
+webcam for hand tracking; mouse and keyboard work too). Hand tracking runs entirely in your
+browser: no video leaves your computer.
+
+Print the [gesture card](web/public/gesture-card.html) for the Gestures of each Mode.
 
 ## Python core
 
@@ -18,7 +26,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
 
-Convert a raw file into a Bundle with `uv run micrograsp convert <file>`. Lab HDF5 voxel maps (nf-HEDM, DCT, ...) need a mapping file naming their datasets: `micrograsp convert scan.h5 --mapping lab.mapping.toml`; see `docs/hdf5-mapping.md`.
+Convert a raw file into a Bundle with `uv run micrograsp convert <file>`. Lab HDF5 voxel maps (nf-HEDM, DCT, ...) need a mapping file naming their datasets: `micrograsp convert scan.h5 --mapping lab.mapping.toml`; see the example in `examples/hdf5/`.
 `convert` takes many files at once (`micrograsp convert talk/*.dream3d`). `micrograsp info <file or Bundle>` prints the grain count, size, phases and any scaling down, and `micrograsp gallery <folder>` lists the folder's Bundles, in name order, in a `gallery.json`.
 
 ## Web app
@@ -99,3 +107,8 @@ current user (no admin) with a Start menu entry; the `Windows` workflow builds t
 in CI. The window needs the Microsoft Edge WebView2 Runtime, which comes with Windows 10 and 11
 (the app says where to get it if it is missing). WebView2 asks before giving the page the webcam. The
 installed app has no console, so for the command line use `uv run micrograsp` from a checkout.
+
+## License
+
+microGRASP is released under the [MIT License](LICENSE). The web app ships Google's MediaPipe hand
+landmark model and runtime (`@mediapipe/tasks-vision`), which are under the Apache License 2.0.

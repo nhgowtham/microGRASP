@@ -101,7 +101,6 @@ export const strings = {
         ["V-sign", "Next Mode: Navigate, Pick, Slice, then Navigate again; puts the Grains back (V key)"],
         ["Fist, held", "Freeze the view; open the hand to go on (F key)"],
         ["Fist, made twice quickly", "Reset the camera (I key)"],
-        ["Thumbs up", "Save a snapshot of the view (S key)"],
       ],
     },
     {

@@ -3,8 +3,8 @@
  * three.js, so it can be tested by replaying input. It handles mouse orbit and zoom, the
  * colour-mode key and the arrow keys that step through the Gallery, keeps the Presenter hands
  * of each hand frame from the tracker and the Pose each of them holds, freezes the view
- * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
- * the S key, moves to the next Mode on a V-sign or the V key, in Navigate Mode orbits, spins
+ * while a fist is held, resets the camera on a double fist, takes a snapshot on the S key (no Gesture for now),
+ * moves to the next Mode on a V-sign or the V key, in Navigate Mode orbits, spins
  * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
  * finger or the mouse, selects it with a pinch or a click and deselects it with a held little
  * finger, pulls the Selected Grain out with a pinch-and-drag and Explodes the Grains with two
@@ -108,8 +108,7 @@ export interface Session {
    * Commands it triggered (already applied): freeze when a fist has been held for the dwell
    * time, and reset the camera too when the same hand makes its second fist within
    * DOUBLE_FIST_WINDOW_MS;
-   * unfreeze when the last held fist is released; snapshot once when a thumbs-up has been held
-   * for the dwell time (in any Mode; holding it longer takes no more); move to the next Mode
+   * unfreeze when the last held fist is released; move to the next Mode
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
    * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
    * navigate.ts). In Pick while not frozen, a pointing finger moves the cursor and highlights
@@ -223,7 +222,6 @@ export function createSession(
   /** When each Presenter hand last made a fist that did not complete a double fist, by tracking id. */
   const lastFistMsById = new Map<number, number>();
   let fistWasHeld = false;
-  let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
   let pinchWasHeld = false;
   let littleFingerWasHeld = false;
@@ -498,11 +496,6 @@ export function createSession(
       // While frozen only the fist acts, and during the cooldown only the fist; a Pose first held
       // then is swallowed: holding it on does nothing more.
       const gated = inCooldown || fistHeld || view.frozen;
-      const thumbsUpHeld = update.heldPoses.includes("thumbsUp");
-      if (thumbsUpHeld && !thumbsUpWasHeld && !gated) {
-        commands.push(...gestureCommands("thumbsUp"));
-      }
-      thumbsUpWasHeld = thumbsUpHeld;
       const littleFingerHeld = update.heldPoses.includes("littleFinger");
       if (littleFingerHeld && !littleFingerWasHeld && !gated) {
         commands.push(...gestureCommands("littleFinger"));

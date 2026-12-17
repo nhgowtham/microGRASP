@@ -1,3 +1,0 @@
-# The GrainMap stores orientations in DAMASK's convention only
-
-Each input format stores orientations differently (DREAM3D Bunge Euler angles in radians, Neper's per-file header convention, DAMASK quaternions), and a mix-up does not fail loudly: it silently produces wrong IPF colours. So the GrainMap holds one representation only: unit quaternions, passive (sample to crystal), P = −1, scalar part first and kept non-negative, as in DAMASK and Rowenhorst et al. (2015). Each reader converts as it reads; nothing after the readers sees another convention. Readers have round-trip tests, and IPF colours are checked against MTEX/orix reference values. Code that hands orientations to orix converts explicitly at that call, if orix's convention differs.
