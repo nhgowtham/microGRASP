@@ -69,10 +69,10 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
   const hud = createHud(legend.element);
   hud.showMode(session.view.mode);
   const tutorial = createTutorial();
-  hud.element.append(tutorial.element);
+  hud.place("top-left", tutorial.element);
   root.append(hud.element);
   let shown: Bundle | null = null;
-  const rehearsal = createRehearsalMode(root, dependencies.saveFile);
+  const rehearsal = createRehearsalMode(hud, dependencies.saveFile);
   const takeSnapshot = (command: Command): void => {
     if (command.type !== "snapshot") {
       return;
@@ -187,7 +187,7 @@ export function mountApp(root: HTMLElement, dependencies: AppDependencies): void
     }
     return false;
   }
-  startHandTracking(root, session, hud, dependencies.startTracker, rehearsal.record, followCommand);
+  startHandTracking(session, hud, dependencies.startTracker, rehearsal.record, followCommand);
 
   document.addEventListener("keydown", (event) => {
     // Leave shortcuts such as Ctrl+C to the browser.
@@ -234,7 +234,6 @@ function isRawFile(files: readonly File[]): boolean {
  * Feed hand frames to the Session and show its Mode and hands; say so if tracking cannot start.
  */
 function startHandTracking(
-  root: HTMLElement,
   session: Session,
   hud: Hud,
   startTracker: AppDependencies["startTracker"],
@@ -247,7 +246,7 @@ function startHandTracking(
   const cameraStatus = document.createElement("p");
   cameraStatus.className = "camera-status";
   cameraStatus.setAttribute("role", "alert");
-  root.append(cameraStatus);
+  hud.place("top-centre", cameraStatus);
   startTracker((frame) => {
     onFrame(frame);
     session.handleHands(frame).forEach(onCommand);
@@ -263,13 +262,13 @@ function startHandTracking(
  * misfire while recording. A status line says what is happening.
  */
 function createRehearsalMode(
-  root: HTMLElement,
+  hud: Hud,
   saveFile: AppDependencies["saveFile"],
 ): { record(frame: HandFrame): void; handleKey(key: string): boolean } {
   const status = document.createElement("p");
   status.className = "rehearsal-status";
   status.setAttribute("role", "status");
-  root.append(status);
+  hud.place("bottom-right", status);
   let recorder: Recorder | null = null;
   const showRecording = (active: Recorder): void => {
     status.textContent = strings.rehearsalRecording(active.misfireCount);

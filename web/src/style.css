@@ -27,6 +27,7 @@ h1 {
   position: absolute;
   bottom: 0.5rem;
   left: 1rem;
+  max-width: calc(50% - 2rem); /* a long message wraps before the bottom-right corner */
   margin: 0;
 }
 
@@ -38,9 +39,10 @@ h1 {
 }
 
 /*
- * HUD layout: floating corners over a full-screen viewer. The rules that decide where a HUD
- * piece sits and how big it is live in this block, next to hud.ts, so another layout is a
- * change here and there only.
+ * HUD layout: floating corners over a full-screen viewer (prototype #19, variant A). The rules
+ * that decide where a HUD corner sits and how big each piece is live in this block, next to
+ * hud.ts, so another layout is a change here and there only. Each corner stacks its pieces in a
+ * column, so pieces in one corner never overlap.
  */
 .hud {
   --mode-navigate: #4fc3f7;
@@ -51,10 +53,40 @@ h1 {
   pointer-events: none; /* the mouse reaches the viewer underneath */
 }
 
-.mode-badge {
+.hud-corner {
   position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hud-corner[data-corner="top-left"] {
+  top: 2.5rem; /* below the title */
+  left: 1rem;
+  align-items: flex-start;
+}
+
+.hud-corner[data-corner="top-centre"] {
   top: 1rem;
   left: 50%;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.hud-corner[data-corner="top-right"] {
+  top: 1rem;
+  right: 1rem;
+  align-items: flex-end;
+}
+
+.hud-corner[data-corner="bottom-right"] {
+  right: 1rem;
+  bottom: 0.5rem;
+  max-width: calc(50% - 2rem); /* clear of the Bundle status line at bottom left */
+  align-items: flex-end;
+}
+
+.mode-badge {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -62,7 +94,6 @@ h1 {
   border: 4px solid var(--mode-colour);
   border-radius: 999px;
   background: rgb(0 0 0 / 65%);
-  transform: translateX(-50%);
 }
 
 .mode-badge[data-mode="navigate"] {
@@ -90,9 +121,6 @@ h1 {
 }
 
 .hud .legend {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
   max-width: 15rem;
   padding: 0.75rem;
   border-radius: 0.5rem;
@@ -100,10 +128,12 @@ h1 {
   font-size: 0.9rem;
 }
 
+/* The title across the top, the values beside the IPF key, so the card stays short. */
 .grain-card {
-  position: absolute;
-  right: 1rem;
-  bottom: 3rem; /* above the rehearsal status line */
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   background: rgb(0 0 0 / 65%);
@@ -115,7 +145,8 @@ h1 {
 }
 
 .grain-card h2 {
-  margin: 0 0 0.4rem;
+  grid-column: 1 / -1;
+  margin: 0;
   font-size: 1.3rem;
 }
 
@@ -123,7 +154,7 @@ h1 {
   display: grid;
   grid-template-columns: auto auto;
   gap: 0.15rem 0.8rem;
-  margin: 0 0 0.5rem;
+  margin: 0;
 }
 
 .grain-card dt {
@@ -160,12 +191,8 @@ h1 {
   transform: translate(-50%, -50%);
 }
 
-/* The tutorial sits at top left, below the title, clear of the Mode badge and the legend. */
 .tutorial-open,
 .tutorial {
-  position: absolute;
-  top: 2.5rem;
-  left: 1rem;
   pointer-events: auto; /* its buttons take clicks; the rest of the HUD lets them through */
 }
 
@@ -181,7 +208,7 @@ h1 {
 }
 
 .tutorial {
-  max-width: 26rem;
+  max-width: min(26rem, 50vw - 13rem); /* clear of the Mode badge on narrow screens */
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   background: rgb(0 0 0 / 75%);
@@ -289,13 +316,13 @@ h1 {
 }
 
 .camera-status {
-  position: absolute;
-  top: 7.5rem; /* below the Mode badge */
-  left: 50%;
   max-width: 28rem;
   margin: 0;
   text-align: center;
-  transform: translateX(-50%); /* centred, clear of the title and the legend */
+}
+
+.camera-status:empty {
+  display: none;
 }
 
 .legend {
@@ -344,9 +371,6 @@ h1 {
 }
 
 .rehearsal-status {
-  position: absolute;
-  bottom: 0.5rem;
-  right: 1rem; /* clear of the Bundle status at bottom left and the legend at top right */
   max-width: 28rem;
   margin: 0;
   color: #ffb347;

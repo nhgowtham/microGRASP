@@ -86,6 +86,11 @@ Name the Bundles so they sort in the order you want to show them (`01-rolled`, `
 
 ## Using the viewer
 
+The viewer fills the screen and the rest floats over it: the Mode badge at top centre (with any
+camera message under it), the tutorial at top left, the legend and IPF key at top right, the
+Selected Grain's info card at bottom right, and what is open at bottom left. Your hands are drawn
+over the whole view.
+
 The Mode badge at the top shows the Mode in its colour: Navigate (blue), Pick (amber) or Slice
 (magenta). Make a V-sign, or press **V**, for the next Mode. The [gesture card](../web/public/gesture-card.html)
 lists every Gesture; in short:
