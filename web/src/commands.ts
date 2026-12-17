@@ -35,7 +35,10 @@ export type Command =
   | { type: "unfreeze" }
   /** Save a picture of the view as it is; changes no view state. */
   | { type: "snapshot" }
-  /** Move to the next Mode: Navigate, Pick, Slice, then Navigate again; keeps the view. */
+  /**
+   * Move to the next Mode: Navigate, Pick, Slice, then Navigate again. Clears the cursor and the
+   * Highlighted Grain and puts Explode and Pull-out back to zero; keeps the rest of the view.
+   */
   | { type: "nextMode" };
 
 /** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */
@@ -75,8 +78,11 @@ export const GESTURE_COMMANDS: Readonly<Record<DiscreteGesture, Partial<Record<M
   doubleFist: inEveryMode({ type: "resetCamera" }),
   thumbsUp: inEveryMode({ type: "snapshot" }),
   vSign: inEveryMode({ type: "nextMode" }),
-  // A pinch makes the Highlighted Grain, or none over the background, the Selected Grain.
-  pinch: { pick: ({ highlightedGrainId }) => ({ type: "selectGrain", grainId: highlightedGrainId }) },
+  // A pinch makes the Highlighted Grain the Selected Grain; over the background it does nothing.
+  pinch: {
+    pick: ({ highlightedGrainId }) =>
+      highlightedGrainId === null ? undefined : { type: "selectGrain", grainId: highlightedGrainId },
+  },
 };
 
 /** How far one press of ↑ or ↓ moves the Slice plane, in bounding-sphere radii. */

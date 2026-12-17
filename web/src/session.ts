@@ -113,15 +113,13 @@ export interface Session {
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
    * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
    * navigate.ts). In Pick while not frozen, a pointing finger moves the cursor and highlights
-   * the Grain under it, and a pinch while the cursor is shown makes the Highlighted Grain (or
-   * none, over the background) the Selected Grain;
+   * the Grain under it, and a pinch while the cursor is over a Grain makes it the Selected
+   * Grain (over the background a pinch leaves the selection as it is);
    * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
    * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
    * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
    * Pose made in that time acts only once released and made again; while frozen, likewise. A
-   * pinch in Pick whose hand goes straight into a V-sign has its Pull-out put back to where it
-   * was when the pinch began. In Pick, a
-   * pinch held with a Selected Grain drags it: once the pinch has moved past a small slop, the
+   * Mode switch puts Explode and Pull-out back to zero. In Pick, a pinch held with a Selected Grain drags it: once the pinch has moved past a small slop, the
    * Pull-out follows it on the view. Two open palms Explode the Grains as they spread apart and
    * reassemble them as they come together (see explode.ts).
    */
@@ -234,8 +232,6 @@ export function createSession(
   const deadIds = new Set<number>();
   /** The Pull-out when the pinch now held in Pick began, while there is one. */
   let pinchFromUm: [number, number, number] | null = null;
-  /** The tracking id of the hand whose pinch set pinchFromUm, or null if it was not in view. */
-  let pinchingId: number | null = null;
   /** The hand dragging the Selected Grain, where its pinch began, and whether it has moved off. */
   let drag: { id: number; from: [number, number]; moving: boolean } | null = null;
 
@@ -298,9 +294,13 @@ export function createSession(
         return;
       case "nextMode":
         view.mode = MODES[(MODES.indexOf(view.mode) + 1) % MODES.length] ?? view.mode;
-        // The cursor and the Highlighted Grain belong to pointing in Pick; the rest is kept.
+        // The cursor and the Highlighted Grain belong to pointing in Pick, and the new Mode starts
+        // from the Microstructure put back together (eased there); the Selected Grain, Slice
+        // plane, camera and colour mode are kept.
         view.cursor = null;
         view.highlightedGrainId = null;
+        view.explodeAmount = 0;
+        view.pullOutOffsetUm = [0, 0, 0];
         return;
     }
   }
@@ -328,7 +328,7 @@ export function createSession(
     return command === undefined ? [] : [command];
   }
 
-  /** Make the Highlighted Grain, or none, the Selected Grain: a pinch, or a click, in Pick. */
+  /** Make the Highlighted Grain, if any, the Selected Grain: a pinch, or a click, in Pick. */
   function selectHighlighted(): Command[] {
     const commands = gestureCommands("pinch");
     commands.forEach(apply);
@@ -501,12 +501,7 @@ export function createSession(
       const pinchHeld = update.heldPoses.includes("pinch");
       const pinchStarts = pinchHeld && !pinchWasHeld && !gated;
       if (!pinchHeld && pinchFromUm !== null) {
-        // A pinch that goes straight into a V-sign was not meant to drag: undo its Pull-out.
-        if (update.presenterHands.some(({ id, shown }) => id === pinchingId && shown === "vSign")) {
-          commands.push({ type: "pullOut", offsetUm: pinchFromUm });
-        }
         pinchFromUm = null;
-        pinchingId = null;
         drag = null;
       }
       pinchWasHeld = pinchHeld;
@@ -533,7 +528,6 @@ export function createSession(
         const pinching = update.presenterHands.find(
           ({ shown }, i) => shown === "pinch" && update.presenterPoses[i] === "pinch",
         );
-        pinchingId = update.presenterHands.find((_, i) => update.presenterPoses[i] === "pinch")?.id ?? null;
         drag =
           pinching === undefined
             ? null

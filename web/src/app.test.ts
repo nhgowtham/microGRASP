@@ -259,7 +259,7 @@ describe("the legend", () => {
 });
 
 describe("the Grain info card", () => {
-  it("shows the Grain clicked in Pick Mode, from the Bundle's grain table, and goes on a background click", async () => {
+  it("shows the Grain clicked in Pick Mode, from the Bundle's grain table, and keeps it on a background click", async () => {
     const root = document.createElement("div");
     document.body.append(root);
     mountApp(root, pageDependencies({ search: "?bundle=talk/cubic.bundle", fetchFile: fixtureFetch }));
@@ -293,8 +293,10 @@ describe("the Grain info card", () => {
     )?.nextElementSibling?.textContent;
     expect(neighbourCount).toBe(String(grain?.neighbours.length));
 
+    const shown = title();
     clickAt(10, 10);
-    await expect.poll(() => root.querySelector(".grain-card")?.innerHTML).toBe("");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(title()).toBe(shown);
     root.remove();
   });
 });
