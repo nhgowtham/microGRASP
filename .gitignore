@@ -6,3 +6,7 @@ __pycache__/
 .ruff_cache/
 dist/
 /build/
+
+# Notes kept locally, not published: every Markdown file except READMEs.
+*.md
+!README.md
