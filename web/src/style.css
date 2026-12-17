@@ -1,0 +1,381 @@
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #16181d;
+  color: #e8e8e8;
+  font-family: system-ui, sans-serif;
+}
+
+#app {
+  position: relative;
+}
+
+h1 {
+  position: absolute;
+  top: 0.5rem;
+  left: 1rem;
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.status {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 1rem;
+  max-width: calc(50% - 2rem); /* a long message wraps before the bottom-right corner */
+  margin: 0;
+}
+
+.viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* drags orbit the view instead of scrolling the page */
+}
+
+/*
+ * HUD layout: floating corners over a full-screen viewer (prototype #19, variant A). The rules
+ * that decide where a HUD corner sits and how big each piece is live in this block, next to
+ * hud.ts, so another layout is a change here and there only. Each corner stacks its pieces in a
+ * column, so pieces in one corner never overlap.
+ */
+.hud {
+  --mode-navigate: #4fc3f7;
+  --mode-pick: #ffb300;
+  --mode-slice: #e040fb;
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* the mouse reaches the viewer underneath */
+}
+
+.hud-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hud-corner[data-corner="top-left"] {
+  top: 2.5rem; /* below the title */
+  left: 1rem;
+  align-items: flex-start;
+}
+
+.hud-corner[data-corner="top-centre"] {
+  top: 1rem;
+  left: 50%;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.hud-corner[data-corner="top-right"] {
+  top: 1rem;
+  right: 1rem;
+  align-items: flex-end;
+}
+
+.hud-corner[data-corner="bottom-right"] {
+  right: 1rem;
+  bottom: 0.5rem;
+  max-width: calc(50% - 2rem); /* clear of the Bundle status line at bottom left */
+  align-items: flex-end;
+}
+
+.mode-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.4rem 2.5rem 0.6rem;
+  border: 4px solid var(--mode-colour);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 65%);
+}
+
+.mode-badge[data-mode="navigate"] {
+  --mode-colour: var(--mode-navigate);
+}
+
+.mode-badge[data-mode="pick"] {
+  --mode-colour: var(--mode-pick);
+}
+
+.mode-badge[data-mode="slice"] {
+  --mode-colour: var(--mode-slice);
+}
+
+.mode-name {
+  font-size: 3.5rem; /* readable from the back of a lecture hall */
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--mode-colour);
+}
+
+.mode-hint {
+  font-size: 0.9rem;
+  opacity: 0.75;
+}
+
+.hud .legend {
+  max-width: 15rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 55%);
+  font-size: 0.9rem;
+}
+
+/* The title across the top, the values beside the IPF key, so the card stays short. */
+.grain-card {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 65%);
+  font-size: 1.1rem;
+}
+
+.grain-card:empty {
+  display: none;
+}
+
+.grain-card h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.grain-card dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15rem 0.8rem;
+  margin: 0;
+}
+
+.grain-card dt {
+  opacity: 0.75;
+}
+
+.grain-card dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.grain-card figure {
+  margin: 0;
+}
+
+/* The marker is placed in percent of the key image, so the frame is exactly the image's size. */
+.grain-card .ipf-frame {
+  position: relative;
+  width: 8rem;
+}
+
+.grain-card .ipf-frame img {
+  display: block;
+  width: 100%;
+}
+
+.grain-card .ipf-marker {
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.tutorial-open,
+.tutorial {
+  pointer-events: auto; /* its buttons take clicks; the rest of the HUD lets them through */
+}
+
+.tutorial-open {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tutorial {
+  max-width: min(26rem, 50vw - 13rem); /* clear of the Mode badge on narrow screens */
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 75%);
+  font-size: 1.1rem;
+}
+
+.tutorial-open[hidden],
+.tutorial[hidden] {
+  display: none;
+}
+
+.tutorial h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.4rem;
+}
+
+.tutorial p {
+  margin: 0 0 0.5rem;
+}
+
+.tutorial dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.8rem;
+  margin: 0 0 0.75rem;
+}
+
+.tutorial dt {
+  font-weight: 700;
+}
+
+.tutorial dd {
+  margin: 0;
+}
+
+.tutorial a {
+  color: #4fc3f7;
+}
+
+.tutorial-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.tutorial-buttons button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 10%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tutorial-progress,
+.tutorial-keys {
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+.hand-overlay,
+.hand-skeletons,
+.ignored-hand-tags {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hand-skeletons {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hand-skeletons path {
+  vector-effect: non-scaling-stroke; /* stroke widths in pixels, not view-box units */
+}
+
+.hand-skeletons .bones {
+  stroke: rgb(255 255 255 / 70%);
+  stroke-width: 3px;
+}
+
+.hand-skeletons .joints {
+  stroke: #4fc3f7;
+  stroke-width: 8px;
+}
+
+.hand-skeletons .marker {
+  stroke: rgb(160 160 160 / 60%);
+  stroke-width: 18px;
+}
+
+.ignored-hand-tag {
+  position: absolute;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 50%);
+  color: #bbb;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  transform: translate(14px, -50%); /* just right of the grey marker */
+}
+
+.camera-status {
+  max-width: 28rem;
+  margin: 0;
+  text-align: center;
+}
+
+.camera-status:empty {
+  display: none;
+}
+
+.legend {
+  pointer-events: none;
+}
+
+.legend:empty {
+  display: none;
+}
+
+.legend h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.legend p,
+.legend ul {
+  margin: 0 0 0.5rem;
+}
+
+.legend ul {
+  padding: 0;
+  list-style: none;
+}
+
+.legend .swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+  border-radius: 2px;
+}
+
+.legend figure {
+  margin: 0 0 0.5rem;
+}
+
+.legend img {
+  display: block;
+  width: 8rem;
+}
+
+.legend .hint {
+  opacity: 0.7;
+}
+
+.rehearsal-status {
+  max-width: 28rem;
+  margin: 0;
+  color: #ffb347;
+}
+
+.rehearsal-status:empty {
+  display: none;
+}

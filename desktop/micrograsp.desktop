@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=microGRASP
+Comment=Hand-gesture viewer for 3D grain Microstructures
+Exec=microGRASP
+Terminal=false
+Categories=Science;Education;Graphics;
