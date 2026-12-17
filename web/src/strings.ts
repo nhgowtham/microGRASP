@@ -98,7 +98,7 @@ export const strings = {
         "Hold a hand up to the camera, within about 2 m. Each Pose counts once it has been held " +
         "for a moment. These Gestures work in every Mode:",
       gestures: [
-        ["V-sign", "Next Mode: Navigate, Pick, Slice, then Navigate again (V key)"],
+        ["V-sign", "Next Mode: Navigate, Pick, Slice, then Navigate again; puts the Grains back (V key)"],
         ["Fist, held", "Freeze the view; open the hand to go on (F key)"],
         ["Fist, made twice quickly", "Reset the camera (I key)"],
         ["Thumbs up", "Save a snapshot of the view (S key)"],
@@ -118,7 +118,7 @@ export const strings = {
       intro: "Find out about one Grain, and take the Microstructure apart.",
       gestures: [
         ["Point", "Highlight the Grain under your fingertip (or the mouse)"],
-        ["Pinch", "Select the Highlighted Grain and show its info card (or click)"],
+        ["Pinch", "Select the Highlighted Grain and show its info card (or click); over the background, nothing"],
         ["Pinch and drag", "Pull the Selected Grain out (P key)"],
         ["Two open palms, apart or together", "Explode the Grains, or put them back (E key)"],
       ],

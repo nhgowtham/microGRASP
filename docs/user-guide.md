@@ -87,20 +87,24 @@ Name the Bundles so they sort in the order you want to show them (`01-rolled`, `
 ## Using the viewer
 
 The Mode badge at the top shows the Mode in its colour: Navigate (blue), Pick (amber) or Slice
-(magenta). Make a V-sign, or press **V**, for the next Mode. The [gesture card](../web/public/gesture-card.html)
+(magenta). Make a V-sign, or press **V**, for the next Mode; switching puts the Microstructure back
+together (Explode and Pull-out go back to zero) but keeps the Selected Grain, the Slice plane, the
+camera and the colour mode. The [gesture card](../web/public/gesture-card.html)
 lists every Gesture; in short:
 
 - **Navigate**: move an open palm to orbit, turn it to spin, spread or close two open palms to zoom,
   sweep an open palm sideways to step through the Gallery.
 - **Pick**: point at a Grain to highlight it, pinch to select it and show its info card (phase,
   Euler angles, volume, equivalent diameter, neighbours, and where its orientation falls on the IPF
-  key), pinch and drag to pull it out, spread two open palms to Explode the Grains.
+  key), pinch and drag to pull it out, spread two open palms to Explode the Grains. A pinch over the
+  background leaves the Selected Grain selected.
 - **Slice**: raise or lower an open palm to move the Slice plane, tilt it to turn the plane to the
   next sample axis. The Cap shows the Grains where the plane passes, like an EBSD map.
 - **In every Mode**: hold a fist to freeze the view, make a fist twice quickly (within 0.7 s) to reset
   the camera, and give a thumbs up for a snapshot.
 
-With the mouse: drag to orbit, scroll to zoom, and in Pick Mode click a Grain to select it.
+With the mouse: drag to orbit, scroll to zoom, and in Pick Mode click a Grain to select it
+(a click over the background keeps the selection).
 
 Keys:
 
