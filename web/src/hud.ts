@@ -1,10 +1,12 @@
 /**
- * HUD: everything drawn over the viewer. The layout (where each piece sits, how big it is) is
- * in the `.hud` rules of style.css, so another layout means changing this module and those
- * rules only. The current layout floats one piece per corner of a full-screen viewer: the Mode
- * badge large at top centre, the tutorial (tutorial.ts) top left below the title, the legend
- * and IPF key top right, the Grain info card bottom right, and the hand overlay over the whole
- * view.
+ * HUD: everything drawn over the viewer. The layout is variant A of the HUD prototype (#19),
+ * floating corners over a full-screen viewer: the Mode badge large at top centre with the camera
+ * message under it, the tutorial (tutorial.ts) top left below the title, the legend and IPF key
+ * top right, the Grain info card bottom right with the rehearsal line under it, and the hand
+ * overlay (skeletons, ignored-hand dots and their reason tags) over the whole view. Each corner
+ * stacks its pieces, so they cannot overlap one another; where the corners sit and how big the
+ * pieces are is in the `.hud` rules of style.css, so another layout means changing this module
+ * and those rules only.
  */
 import type { Bundle, ColourMode, Grain } from "./bundle";
 import type { Hands } from "./hands";
@@ -13,8 +15,13 @@ import { createHandOverlay } from "./overlay";
 import type { Mode } from "./commands";
 import { strings } from "./strings";
 
+/** A corner of the viewer that holds HUD pieces, stacked in the order they are placed. */
+export type HudCorner = "top-left" | "top-centre" | "top-right" | "bottom-right";
+
 export interface Hud {
   readonly element: HTMLElement;
+  /** Add piece to corner, below (at the top) or above (at the bottom) what is already there. */
+  place(corner: HudCorner, piece: HTMLElement): void;
   /** Show mode in the Mode badge. */
   showMode(mode: Mode): void;
   /** Replace the hands drawn over the viewer with hands. */
@@ -50,12 +57,21 @@ export function createHud(legend: HTMLElement): Hud {
   grainCard.className = "grain-card";
 
   const overlay = createHandOverlay();
-  element.append(overlay.element, badge, legend, grainCard);
+  const corners: Record<HudCorner, HTMLElement> = {
+    "top-left": hudCorner("top-left"),
+    "top-centre": hudCorner("top-centre", badge),
+    "top-right": hudCorner("top-right", legend),
+    "bottom-right": hudCorner("bottom-right", grainCard),
+  };
+  element.append(overlay.element, ...Object.values(corners));
 
   let shownMode: Mode | null = null;
   let shownGrain: { bundle: Bundle | null; grainId: number | null; axis: SampleAxis } | null = null;
   return {
     element,
+    place(corner, piece) {
+      corners[corner].append(piece);
+    },
     showMode(mode) {
       // Called every frame; touch the page only when the Mode changes.
       if (mode === shownMode) {
@@ -78,6 +94,15 @@ export function createHud(legend: HTMLElement): Hud {
       grainCard.replaceChildren(...content);
     },
   };
+}
+
+/** The container of corner, holding pieces. */
+function hudCorner(corner: HudCorner, ...pieces: HTMLElement[]): HTMLElement {
+  const element = document.createElement("div");
+  element.className = "hud-corner";
+  element.dataset.corner = corner;
+  element.append(...pieces);
+  return element;
 }
 
 /** The card of grain: its title, its values from the grain table, and its IPF key. */

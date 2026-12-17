@@ -40,6 +40,49 @@ describe("the Mode badge", () => {
   });
 });
 
+/** The HUD corner piece sits in, or "none" when it is not in a corner. */
+function cornerOf(root: HTMLElement, selector: string): string {
+  return root.querySelector(selector)?.closest<HTMLElement>("[data-corner]")?.dataset.corner ?? "none";
+}
+
+describe("the HUD layout (floating corners, prototype #19 variant A)", () => {
+  it("puts each piece in its corner of the full-screen viewer, and the hands over all of it", () => {
+    const root = document.createElement("div");
+    mountApp(root, {
+      createRenderer: silentRenderer,
+      search: "",
+      startTracker: () => new Promise(() => undefined),
+    });
+
+    expect(cornerOf(root, ".mode-badge")).toBe("top-centre");
+    expect(cornerOf(root, ".camera-status")).toBe("top-centre");
+    expect(cornerOf(root, ".legend")).toBe("top-right");
+    expect(cornerOf(root, ".grain-card")).toBe("bottom-right");
+    expect(cornerOf(root, ".rehearsal-status")).toBe("bottom-right");
+    expect(cornerOf(root, ".tutorial-open")).toBe("top-left");
+    expect(cornerOf(root, ".tutorial")).toBe("top-left");
+    // The hand overlay is in no corner: it covers the whole viewer.
+    expect(cornerOf(root, ".hand-overlay")).toBe("none");
+    expect(root.querySelector(".hand-overlay")?.parentElement?.className).toBe("hud");
+  });
+
+  it("stacks the camera message under the Mode badge and the rehearsal line under the card", () => {
+    const root = document.createElement("div");
+    mountApp(root, {
+      createRenderer: silentRenderer,
+      search: "",
+      startTracker: () => new Promise(() => undefined),
+    });
+
+    const order = (corner: string): string[] =>
+      [...(root.querySelector(`[data-corner="${corner}"]`)?.children ?? [])].map(
+        (piece) => piece.className,
+      );
+    expect(order("top-centre")).toEqual(["mode-badge", "camera-status"]);
+    expect(order("bottom-right")).toEqual(["grain-card", "rehearsal-status"]);
+  });
+});
+
 /** The fixture Bundle (one cubic phase), as the loader opens it. */
 async function fixtureBundle(): Promise<Bundle> {
   const files = ["grains.json", "ids.bin", "scene.glb"].map(
