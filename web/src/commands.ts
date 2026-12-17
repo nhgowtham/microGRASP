@@ -49,7 +49,6 @@ export type DiscreteGesture =
   | "fist"
   | "fistReleased"
   | "doubleFist"
-  | "thumbsUp"
   | "vSign"
   | "pinch"
   | "littleFinger";
@@ -83,7 +82,6 @@ export const GESTURE_COMMANDS: Readonly<Record<DiscreteGesture, Partial<Record<M
   fist: inEveryMode({ type: "freeze" }),
   fistReleased: inEveryMode({ type: "unfreeze" }),
   doubleFist: inEveryMode({ type: "resetCamera" }),
-  thumbsUp: inEveryMode({ type: "snapshot" }),
   vSign: inEveryMode({ type: "nextMode" }),
   // A pinch makes the Highlighted Grain the Selected Grain; over the background it does nothing.
   pinch: {

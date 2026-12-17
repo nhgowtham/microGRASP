@@ -72,16 +72,14 @@ describe("a Pose that is held", () => {
 });
 
 describe("a held thumbs-up", () => {
-  it("takes exactly one snapshot, however long it is held", () => {
+  it("is recognised but triggers nothing: the snapshot has no Gesture for now (S key only)", () => {
     // pose-thumbs-up.json: open palm to 400 ms, thumbs-up held to 1000 ms, open palm after.
     const steps = replayFixture("pose-thumbs-up.json");
 
-    const snapshots = steps.filter(({ commands }) => commands.some(({ type }) => type === "snapshot"));
-    expect(snapshots).toHaveLength(1);
-    expect(snapshots[0]?.commands.filter(({ type }) => type === "snapshot")).toHaveLength(1);
-    // It counts after the 150 ms dwell, not when the hand first shows it.
-    expect(snapshots[0]?.timeMs).toBeGreaterThanOrEqual(550);
-    expect(snapshots[0]?.timeMs).toBeLessThan(700);
+    expect(steps.some(({ view }) => view.poses.includes("thumbsUp"))).toBe(true);
+    expect(steps.flatMap(({ commands }) => commands).some(({ type }) => type === "snapshot")).toBe(false);
+    // Not read as a fist either: the view never freezes.
+    expect(steps.some(({ view }) => view.frozen)).toBe(false);
   });
 });
 

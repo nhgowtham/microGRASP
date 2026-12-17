@@ -218,7 +218,7 @@ describe("resetting the camera", () => {
 });
 
 describe("the snapshot key", () => {
-  it("emits the same snapshot Command as a thumbs-up, and changes nothing in the view", () => {
+  it("emits the snapshot Command, and changes nothing in the view", () => {
     const session = createSession();
     const before = structuredClone(session.view);
 
