@@ -6,10 +6,10 @@
  * while a fist is held, resets the camera on a double fist, takes a snapshot on a thumbs-up or
  * the S key, moves to the next Mode on a V-sign or the V key, in Navigate Mode orbits, spins
  * and zooms the camera with open hands, in Pick Mode highlights the Grain under a pointing
- * finger or the mouse and selects it with a pinch or a click, pulls the Selected Grain out with a
- * pinch-and-drag and Explodes the Grains with two open hands, and in Slice Mode moves and tilts
- * the Slice plane with an open palm. Keys trigger the same Commands as the Gestures (see
- * commands.ts). It eases Explode and Pull-out, as it damps the camera, for the viewer to draw.
+ * finger or the mouse, selects it with a pinch or a click and deselects it with a held little
+ * finger, pulls the Selected Grain out with a pinch-and-drag and Explodes the Grains with two
+ * open hands, and in Slice Mode moves and tilts the Slice plane with an open palm. Keys trigger
+ * the same Commands as the Gestures (see commands.ts). It eases Explode and Pull-out, as it damps the camera, for the viewer to draw.
  */
 import type { ColourMode } from "./bundle";
 import {
@@ -114,7 +114,8 @@ export interface Session {
    * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
    * navigate.ts). In Pick while not frozen, a pointing finger moves the cursor and highlights
    * the Grain under it, and a pinch while the cursor is over a Grain makes it the Selected
-   * Grain (over the background a pinch leaves the selection as it is);
+   * Grain (over the background a pinch leaves the selection as it is), and a little finger held
+   * alone for the dwell time clears the Selected Grain and its Pull-out, once per hold;
    * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
    * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
    * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
@@ -225,6 +226,7 @@ export function createSession(
   let thumbsUpWasHeld = false;
   let vSignWasHeld = false;
   let pinchWasHeld = false;
+  let littleFingerWasHeld = false;
   let cooldownUntilMs = -Infinity;
   /** The held Pose of each Presenter hand when last seen, by tracking id. */
   const heldById = new Map<number, Pose | null>();
@@ -268,10 +270,13 @@ export function createSession(
         view.highlightedGrainId = command.grainId;
         return;
       case "selectGrain":
-        // The Pull-out belongs to the Grain it moved; another Grain starts in its place.
+        // The Pull-out belongs to the Grain it moved; another Grain starts in its place, and a
+        // pinch still dragging the last one (or none, once deselected) drags nothing more.
         if (command.grainId !== view.selectedGrainId) {
           view.pullOutOffsetUm = [0, 0, 0];
           view.easedPullOutOffsetUm = [0, 0, 0];
+          pinchFromUm = null;
+          drag = null;
         }
         view.selectedGrainId = command.grainId;
         return;
@@ -498,6 +503,11 @@ export function createSession(
         commands.push(...gestureCommands("thumbsUp"));
       }
       thumbsUpWasHeld = thumbsUpHeld;
+      const littleFingerHeld = update.heldPoses.includes("littleFinger");
+      if (littleFingerHeld && !littleFingerWasHeld && !gated) {
+        commands.push(...gestureCommands("littleFinger"));
+      }
+      littleFingerWasHeld = littleFingerHeld;
       const pinchHeld = update.heldPoses.includes("pinch");
       const pinchStarts = pinchHeld && !pinchWasHeld && !gated;
       if (!pinchHeld && pinchFromUm !== null) {

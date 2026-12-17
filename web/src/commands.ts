@@ -45,7 +45,14 @@ export type Command =
 export type Mode = "navigate" | "pick" | "slice";
 
 /** The discrete Gestures: a Pose made (held for the dwell time) or let go, or a double fist. */
-export type DiscreteGesture = "fist" | "fistReleased" | "doubleFist" | "thumbsUp" | "vSign" | "pinch";
+export type DiscreteGesture =
+  | "fist"
+  | "fistReleased"
+  | "doubleFist"
+  | "thumbsUp"
+  | "vSign"
+  | "pinch"
+  | "littleFinger";
 
 /** What a Command may take from the view state when it is made. */
 export interface CommandContext {
@@ -82,6 +89,10 @@ export const GESTURE_COMMANDS: Readonly<Record<DiscreteGesture, Partial<Record<M
   pinch: {
     pick: ({ highlightedGrainId }) =>
       highlightedGrainId === null ? undefined : { type: "selectGrain", grainId: highlightedGrainId },
+  },
+  // The little finger alone clears the Selected Grain, and with it its Pull-out.
+  littleFinger: {
+    pick: ({ selectedGrainId }) => (selectedGrainId === null ? undefined : { type: "selectGrain", grainId: null }),
   },
 };
 

@@ -10,8 +10,8 @@ import type { HandFrame, Landmark, TrackedHand } from "../../../web/src/hands.ts
 import { createRecorder } from "../../../web/src/rehearsal.ts";
 
 type Vec3 = [number, number, number];
-/** The six Poses, and a relaxed hand with every finger half bent, which is none of them. */
-type Shape = "fist" | "openPalm" | "point" | "pinch" | "vSign" | "thumbsUp" | "relaxed";
+/** The seven Poses, and a relaxed hand with every finger half bent, which is none of them. */
+type Shape = "fist" | "openPalm" | "point" | "pinch" | "vSign" | "thumbsUp" | "littleFinger" | "relaxed";
 
 const FRAME_MS = 1000 / 30;
 const IMAGE_ASPECT = 16 / 9;
@@ -101,6 +101,8 @@ function localShape(shape: Shape): { points: Vec3[]; rotationRad: number } {
       return assemble(THUMB_TUCKED, fingers([STRAIGHT, CURLED, CURLED, CURLED], [0, 0, 0, 0]));
     case "vSign":
       return assemble(THUMB_TUCKED, fingers([STRAIGHT, STRAIGHT, CURLED, CURLED], [-0.25, 0.1, 0, 0]));
+    case "littleFinger":
+      return assemble(THUMB_TUCKED, fingers([CURLED, CURLED, CURLED, STRAIGHT], [0, 0, 0, 0.25]));
     case "pinch": {
       const chains = fingers([HALF_BENT, STRAIGHT, STRAIGHT, STRAIGHT]);
       const indexTip = chains[0]?.[3] ?? [0, 0, 0];
@@ -255,6 +257,7 @@ const POSES: [Shape, string][] = [
   ["pinch", "pose-pinch.json"],
   ["vSign", "pose-v-sign.json"],
   ["thumbsUp", "pose-thumbs-up.json"],
+  ["littleFinger", "pose-little-finger.json"],
 ];
 POSES.forEach(([shape, name], i) => {
   const segments: Segment[] =
@@ -408,6 +411,21 @@ write(
       ["openPalm", 400],
     ],
     32,
+  ),
+);
+
+// A V-sign, then straight into a little-finger Pose, which is made during the Mode cooldown.
+write(
+  "mode-v-sign-then-little-finger.json",
+  oneHand(
+    [
+      [null, 100],
+      ["openPalm", 300],
+      ["vSign", 300],
+      ["littleFinger", 600],
+      ["openPalm", 400],
+    ],
+    37,
   ),
 );
 
@@ -710,5 +728,29 @@ write(
       { segments: [[null, 2200], ["relaxed", 200], ["vSign", 600]], wristAt: SECOND_WRIST_AT },
     ],
     64,
+  ),
+);
+
+// A pinch-and-drag that goes on moving up from 1700 to 2700 ms, while the other hand comes into
+// view at 1500 ms and holds a little-finger Pose from 1900 to 2500 ms, which deselects the Grain
+// mid-drag.
+write(
+  "pick-pinch-drag-other-hand-little-finger.json",
+  record(
+    [
+      {
+        segments: [
+          [null, 100],
+          ["point", 500],
+          ["point", 400, { dx: -0.33 }],
+          ["point", 300],
+          ["pinch", 400],
+          ["pinch", 1000, { dy: -0.3 }],
+          ["openPalm", 400],
+        ],
+      },
+      { segments: [[null, 1500], ["relaxed", 400], ["littleFinger", 600], ["relaxed", 600]], wristAt: SECOND_WRIST_AT },
+    ],
+    65,
   ),
 );

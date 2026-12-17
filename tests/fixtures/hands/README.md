@@ -64,6 +64,7 @@ A UTF-8 JSON object:
 | `pose-pinch.json` | As `pose-fist.json`, with pinch (thumb and index tips touching) in place of the fist. | Synthetic, as above. |
 | `pose-v-sign.json` | As `pose-fist.json`, with V-sign in place of the fist. | Synthetic, as above. |
 | `pose-thumbs-up.json` | As `pose-fist.json`, with thumbs up (a fist turned so the thumb points up) in place of the fist. | Synthetic, as above. |
+| `pose-little-finger.json` | As `pose-fist.json`, with the little finger alone held up (thumb tucked, the other fingers curled) in place of the fist. | Synthetic, as above. |
 | `pose-open-palm.json` | No hand (0–100 ms), open palm (100–900 ms), no hand (900–1100 ms). | Synthetic, as above. |
 | `passing-through-poses.json` | A relaxed hand (fingers half bent: no Pose) passing through fist, open palm, point, V-sign, pinch and thumbs up, each for 3 frames (about 100 ms) with 400 ms of relaxed hand between. | Synthetic, as above. |
 | `fist-with-dropout.json` | Open palm, then a fist from 400 ms to about 1267 ms, during which the tracker loses the hand for two frames (800–867 ms), then open palm. | Synthetic, as above. |
@@ -75,6 +76,7 @@ A UTF-8 JSON object:
 | `navigate-two-slow-fists.json` | As `navigate-double-fist.json`, with 600 ms of open palm between the fists, so they start 900 ms apart. | Synthetic, as above. |
 | `mode-v-sign-cycle.json` | 30 fps, 16:9: an open palm from 100 ms; V-signs from 400 to 800, 1300 to 1700 and 2200 to 2600 ms, with open palms between and to 3000 ms. | Synthetic, as above. |
 | `mode-v-sign-then-thumbs-up.json` | 30 fps, 16:9: an open palm from 100 ms, a V-sign from 400 to 700 ms, then straight into a thumbs-up to 1300 ms (made during the Mode cooldown), open palm to 1700 ms. | Synthetic, as above. |
+| `mode-v-sign-then-little-finger.json` | As `mode-v-sign-then-thumbs-up.json`, with a little-finger Pose in place of the thumbs-up. | Synthetic, as above. |
 | `mode-v-sign-then-orbit.json` | 30 fps, 16:9: an open palm from 100 ms, a V-sign from 400 to 700 ms, then straight into an open palm (made during the Mode cooldown), held to 1000 ms, moved to the presenter's right by a third of the image height from 1000 to 1500 ms, held to 1800 ms; a relaxed hand (no Pose) to 2100 ms; an open palm again, held to 2400 ms, moved back to the presenter's left from 2400 to 2900 ms, held to 3200 ms. | Synthetic, as above. |
 | `mode-v-sign-mid-pinch.json` | 30 fps, 16:9: an open palm from 100 ms, a pinch from 400 to 1000 ms, then straight into a V-sign to 1500 ms, open palm to 1900 ms. | Synthetic, as above. |
 | `mode-v-sign-then-fist.json` | 30 fps, 16:9: an open palm from 100 ms, a V-sign from 400 to 700 ms, then straight into a fist to 1100 ms (made during the Mode cooldown), open palm to 1500 ms. | Synthetic, as above. |
