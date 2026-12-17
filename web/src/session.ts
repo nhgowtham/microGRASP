@@ -113,8 +113,8 @@ export interface Session {
    * once when a V-sign has been held for the dwell time; and, in Navigate while not frozen,
    * orbit, spin and zoom as the open hands move and swipe through the Gallery (see
    * navigate.ts). In Pick while not frozen, a pointing finger moves the cursor and highlights
-   * the Grain under it, and a pinch while the cursor is shown makes the Highlighted Grain (or
-   * none, over the background) the Selected Grain;
+   * the Grain under it, and a pinch while the cursor is over a Grain makes it the Selected
+   * Grain (over the background a pinch leaves the selection as it is);
    * the cursor and the Highlighted Grain go once the hands hold another Pose or leave. In
    * Slice while not frozen, the open palm moves and tilts the Slice plane as it rises, falls
    * and tilts (see slice.ts). For MODE_COOLDOWN_MS after a Mode switch only a fist acts, and a
@@ -328,7 +328,7 @@ export function createSession(
     return command === undefined ? [] : [command];
   }
 
-  /** Make the Highlighted Grain, or none, the Selected Grain: a pinch, or a click, in Pick. */
+  /** Make the Highlighted Grain, if any, the Selected Grain: a pinch, or a click, in Pick. */
   function selectHighlighted(): Command[] {
     const commands = gestureCommands("pinch");
     commands.forEach(apply);

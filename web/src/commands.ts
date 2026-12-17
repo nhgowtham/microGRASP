@@ -78,8 +78,11 @@ export const GESTURE_COMMANDS: Readonly<Record<DiscreteGesture, Partial<Record<M
   doubleFist: inEveryMode({ type: "resetCamera" }),
   thumbsUp: inEveryMode({ type: "snapshot" }),
   vSign: inEveryMode({ type: "nextMode" }),
-  // A pinch makes the Highlighted Grain, or none over the background, the Selected Grain.
-  pinch: { pick: ({ highlightedGrainId }) => ({ type: "selectGrain", grainId: highlightedGrainId }) },
+  // A pinch makes the Highlighted Grain the Selected Grain; over the background it does nothing.
+  pinch: {
+    pick: ({ highlightedGrainId }) =>
+      highlightedGrainId === null ? undefined : { type: "selectGrain", grainId: highlightedGrainId },
+  },
 };
 
 /** How far one press of ↑ or ↓ moves the Slice plane, in bounding-sphere radii. */

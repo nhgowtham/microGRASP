@@ -81,7 +81,7 @@ describe("pointing in Pick Mode", () => {
 });
 
 describe("a pinch with nothing under the cursor", () => {
-  it("selects nothing", () => {
+  it("leaves the Selected Grain selected", () => {
     // pick-pinch-in-place.json: as pick-point-and-pinch.json, but the hand never moves right.
     const session = sessionInPick();
     session.run({ type: "selectGrain", grainId: 3 });
@@ -89,10 +89,8 @@ describe("a pinch with nothing under the cursor", () => {
     const steps = replayFixture("pick-pinch-in-place.json", session);
 
     expect(commandsOf(steps, "highlightGrain")).toEqual([]);
-    expect(commandsOf(steps, "selectGrain").map(({ command }) => command)).toEqual([
-      { type: "selectGrain", grainId: null },
-    ]);
-    expect(session.view.selectedGrainId).toBeNull();
+    expect(commandsOf(steps, "selectGrain")).toEqual([]);
+    expect(session.view.selectedGrainId).toBe(3);
   });
 });
 
@@ -118,6 +116,17 @@ describe("selecting another Grain", () => {
     session.run({ type: "selectGrain", grainId: GRAIN_AT_RIGHT });
     expect(session.view.pullOutOffsetUm).toEqual([0, 0, 0]);
   });
+
+  it("by pinching it, while another is selected and pulled out", () => {
+    const session = sessionInPick();
+    session.run({ type: "selectGrain", grainId: 3 });
+    session.run({ type: "pullOut", offsetUm: [10, 0, 0] });
+
+    replayFixture("pick-point-and-pinch.json", session);
+
+    expect(session.view.selectedGrainId).toBe(GRAIN_AT_RIGHT);
+    expect(session.view.pullOutOffsetUm).toEqual([0, 0, 0]);
+  });
 });
 
 describe("the mouse in Pick Mode", () => {
@@ -138,15 +147,18 @@ describe("the mouse in Pick Mode", () => {
     expect(session.view.selectedGrainId).toBe(GRAIN_AT_RIGHT);
   });
 
-  it("selects nothing with a click over the background", () => {
+  it("leaves the Selected Grain selected with a click over the background, as a pinch does", () => {
     const session = sessionInPick();
     session.run({ type: "selectGrain", grainId: 3 });
 
     session.handleMouse({ kind: "pointerMove", xPx: 100, yPx: 50, at: { xRel: 0.2, yRel: 0.5 } });
-    session.handleMouse({ kind: "pointerDown", xPx: 100, yPx: 50 });
-    session.handleMouse({ kind: "pointerUp" });
+    const click = [
+      session.handleMouse({ kind: "pointerDown", xPx: 100, yPx: 50 }),
+      session.handleMouse({ kind: "pointerUp" }),
+    ].flat();
 
-    expect(session.view.selectedGrainId).toBeNull();
+    expect(click).toEqual([]);
+    expect(session.view.selectedGrainId).toBe(3);
   });
 
   it("keeps its cursor while the webcam sees no hands", () => {
