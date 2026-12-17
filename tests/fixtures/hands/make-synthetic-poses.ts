@@ -730,3 +730,27 @@ write(
     64,
   ),
 );
+
+// A pinch-and-drag that goes on moving up from 1700 to 2700 ms, while the other hand comes into
+// view at 1500 ms and holds a little-finger Pose from 1900 to 2500 ms, which deselects the Grain
+// mid-drag.
+write(
+  "pick-pinch-drag-other-hand-little-finger.json",
+  record(
+    [
+      {
+        segments: [
+          [null, 100],
+          ["point", 500],
+          ["point", 400, { dx: -0.33 }],
+          ["point", 300],
+          ["pinch", 400],
+          ["pinch", 1000, { dy: -0.3 }],
+          ["openPalm", 400],
+        ],
+      },
+      { segments: [[null, 1500], ["relaxed", 400], ["littleFinger", 600], ["relaxed", 600]], wristAt: SECOND_WRIST_AT },
+    ],
+    65,
+  ),
+);

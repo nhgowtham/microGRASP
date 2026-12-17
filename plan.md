@@ -105,6 +105,7 @@ Gestures are split into three modes, so the same hand shape never means two thin
 | Index point | Pick | 3D cursor; the grain under it is highlighted |
 | Pinch (thumb + index) | Pick | Select that grain and show its info card; neighbours outlined |
 | Pinch and drag | Pick | Pull the selected grain out of the aggregate |
+| Little finger only, held | Pick | Deselect the selected grain and put it back |
 | Two hands pull apart or push together | Pick | Explode all grains radially, or reassemble |
 | Flat palm, raise or lower | Slice | Move the clipping plane along its normal |
 | Flat palm, tilt | Slice | Rotate the plane normal; snaps to X, Y, Z |

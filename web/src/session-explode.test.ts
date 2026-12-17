@@ -228,3 +228,22 @@ describe("Explode and Pull-out", () => {
     expect(session.view.easedPullOutOffsetUm).toEqual([0, 0, 0]);
   });
 });
+
+describe("a little-finger Pose made by the other hand during a pinch-and-drag", () => {
+  it("ends the drag: the Grain is deselected and put back, and the moving pinch pulls nothing out", () => {
+    // pick-pinch-drag-other-hand-little-finger.json: as pick-pinch-and-drag.json to the pinch at
+    // 1300 ms, which goes on moving up from 1700 to 2700 ms; the other hand holds a little finger
+    // from 1900 to 2500 ms.
+    const steps = replayFixture("pick-pinch-drag-other-hand-little-finger.json");
+
+    const deselectedAt = steps.find(({ commands }) =>
+      commands.some((command) => command.type === "selectGrain" && command.grainId === null),
+    )?.timeMs;
+    expect(deselectedAt).toBeGreaterThan(2000);
+    expect(length(steps.find(({ timeMs }) => timeMs >= 2000)?.view.pullOutOffsetUm ?? [])).toBeGreaterThan(0);
+    const after = steps.filter(({ timeMs }) => timeMs >= (deselectedAt ?? NaN));
+    expect(after.flatMap(({ commands }) => commands).filter(({ type }) => type === "pullOut")).toEqual([]);
+    expect(steps.at(-1)?.view.selectedGrainId).toBeNull();
+    expect(steps.at(-1)?.view.pullOutOffsetUm).toEqual([0, 0, 0]);
+  });
+});

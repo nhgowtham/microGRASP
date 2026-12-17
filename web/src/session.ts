@@ -270,10 +270,13 @@ export function createSession(
         view.highlightedGrainId = command.grainId;
         return;
       case "selectGrain":
-        // The Pull-out belongs to the Grain it moved; another Grain starts in its place.
+        // The Pull-out belongs to the Grain it moved; another Grain starts in its place, and a
+        // pinch still dragging the last one (or none, once deselected) drags nothing more.
         if (command.grainId !== view.selectedGrainId) {
           view.pullOutOffsetUm = [0, 0, 0];
           view.easedPullOutOffsetUm = [0, 0, 0];
+          pinchFromUm = null;
+          drag = null;
         }
         view.selectedGrainId = command.grainId;
         return;
