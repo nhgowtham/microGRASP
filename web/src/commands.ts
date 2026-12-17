@@ -35,7 +35,10 @@ export type Command =
   | { type: "unfreeze" }
   /** Save a picture of the view as it is; changes no view state. */
   | { type: "snapshot" }
-  /** Move to the next Mode: Navigate, Pick, Slice, then Navigate again; keeps the view. */
+  /**
+   * Move to the next Mode: Navigate, Pick, Slice, then Navigate again. Clears the cursor and the
+   * Highlighted Grain and puts Explode and Pull-out back to zero; keeps the rest of the view.
+   */
   | { type: "nextMode" };
 
 /** What the presenter's hands do: a V-sign cycles Navigate, Pick and Slice. */

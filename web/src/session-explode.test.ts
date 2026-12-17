@@ -117,7 +117,7 @@ describe("a pinch-and-drag in Pick Mode", () => {
 });
 
 describe("a pinch-and-drag let go straight into a V-sign", () => {
-  it("switches the Mode, puts the dragged Grain back where the pinch began and keeps it selected", () => {
+  it("switches the Mode, puts the dragged Grain back in its place and keeps it selected", () => {
     // pick-pinch-drag-then-v-sign.json: as pick-pinch-and-drag.json, but the pinch goes
     // straight into a V-sign at 2400 ms. Grain 7 is already selected and pulled out.
     const session = sessionInPick();
@@ -132,23 +132,27 @@ describe("a pinch-and-drag let go straight into a V-sign", () => {
     expect(length(dragged.map((value, axis) => value - (start[axis] ?? NaN)))).toBeGreaterThan(0.3 * RADIUS_UM);
     expect(last?.mode).toBe("slice");
     expect(last?.selectedGrainId).toBe(GRAIN_AT_RIGHT);
-    expect(last?.pullOutOffsetUm).toEqual([3, -2, 5]);
+    expect(last?.pullOutOffsetUm).toEqual([0, 0, 0]);
   });
 });
 
 describe("a pinch-and-drag let go as the other hand makes a V-sign", () => {
-  it("keeps the dragged Pull-out: only a V-sign from the pinching hand puts it back", () => {
+  it("keeps the dragged Pull-out until the V-sign switches the Mode, which puts the Grain back", () => {
     // pick-pinch-drag-other-hand-v-sign.json: as pick-pinch-and-drag.json, let go into an open
     // palm at 2400 ms, while the other hand comes into view and makes a V-sign from 2400 ms.
     const steps = replayFixture("pick-pinch-drag-other-hand-v-sign.json");
-    const last = steps.at(-1)?.view;
+    const switchedAt = steps.find(({ view }) => view.mode === "slice")?.timeMs ?? NaN;
 
     const dragged = steps.find((step) => step.timeMs >= 2300)?.view.pullOutOffsetUm ?? [];
     expect(length(dragged)).toBeGreaterThan(0.3 * RADIUS_UM);
-    expect(last?.mode).toBe("slice");
-    // Only the hand's tremor moves it after the drag; it is not put back.
-    const lastOffset = last?.pullOutOffsetUm ?? [];
-    expect(length(lastOffset.map((value, axis) => value - (dragged[axis] ?? NaN)))).toBeLessThan(0.05 * RADIUS_UM);
+    // Only the hand's tremor moves it between the let-go and the switch; it is not put back.
+    const beforeSwitch = steps.filter(({ timeMs }) => timeMs >= 2400 && timeMs < switchedAt);
+    expect(beforeSwitch.length).toBeGreaterThan(0);
+    for (const { view } of beforeSwitch) {
+      const moved = view.pullOutOffsetUm.map((value, axis) => value - (dragged[axis] ?? NaN));
+      expect(length(moved)).toBeLessThan(0.05 * RADIUS_UM);
+    }
+    expect(steps.at(-1)?.view.pullOutOffsetUm).toEqual([0, 0, 0]);
   });
 });
 
@@ -195,18 +199,21 @@ describe("Explode and Pull-out", () => {
     expect(session.view.easedPullOutOffsetUm).toEqual([0, 0, expect.closeTo(40, 2)]);
   });
 
-  it("persist across a Mode switch", () => {
+  it("ease back to assembled on a Mode switch", () => {
     const session = explodedAndPulledOut();
     session.tick(2);
 
     session.handleKey({ key: "v" });
+    session.tick(1 / 60);
+    const explodeEarly = session.view.easedExplodeAmount;
     session.tick(2);
 
     expect(session.view.mode).toBe("slice");
-    expect(session.view.explodeAmount).toBe(1);
-    expect(session.view.pullOutOffsetUm).toEqual([0, 0, 40]);
-    expect(session.view.easedExplodeAmount).toBeCloseTo(1, 3);
-    expect(session.view.easedPullOutOffsetUm[2]).toBeCloseTo(40, 2);
+    expect(session.view.explodeAmount).toBe(0);
+    expect(session.view.pullOutOffsetUm).toEqual([0, 0, 0]);
+    expect(explodeEarly).toBeGreaterThan(0.5);
+    expect(session.view.easedExplodeAmount).toBeCloseTo(0, 3);
+    expect(session.view.easedPullOutOffsetUm[2]).toBeCloseTo(0, 2);
   });
 
   it("reset at once on a Microstructure change, so the next one starts assembled", () => {
