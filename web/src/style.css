@@ -1,0 +1,864 @@
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #16181d;
+  color: #e8e8e8;
+  font-family: system-ui, sans-serif;
+}
+
+#app {
+  position: relative;
+}
+
+h1 {
+  position: absolute;
+  top: 0.5rem;
+  left: 1rem;
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.status {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 1rem;
+  max-width: calc(50% - 2rem); /* a long message wraps before the bottom-right corner */
+  margin: 0;
+}
+
+.viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* The App sets touch-action: fingers on the view move the Microstructure, not the page. A long-press adds a Grain, so no callout or text selection. */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/*
+ * HUD layout: floating corners over a full-screen viewer (prototype #19, variant A). The rules
+ * that decide where a HUD corner sits and how big each piece is live in this block, next to
+ * hud.ts, so another layout is a change here and there only. Each corner stacks its pieces in a
+ * column, so pieces in one corner never overlap.
+ */
+.hud {
+  --mode-navigate: #4fc3f7;
+  --mode-pick: #ffb300;
+  --mode-slice: #e040fb;
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* the mouse reaches the viewer underneath */
+}
+
+.hud-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hud-corner[data-corner="top-left"] {
+  top: 2.5rem; /* below the title */
+  left: 1rem;
+  align-items: flex-start;
+}
+
+.hud-corner[data-corner="top-centre"] {
+  top: 1rem;
+  left: 50%;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.hud-corner[data-corner="top-right"] {
+  top: 1rem;
+  right: 1rem;
+  align-items: flex-end;
+}
+
+.hud-corner[data-corner="bottom-right"] {
+  right: 1rem;
+  bottom: 0.5rem;
+  max-width: calc(50% - 2rem); /* clear of the Bundle status line at bottom left */
+  align-items: flex-end;
+}
+
+.mode-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.4rem 2.5rem 0.6rem;
+  border: 4px solid var(--mode-colour);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 65%);
+}
+
+.mode-badge[data-mode="navigate"],
+.mode-carousel-card[data-mode="navigate"] {
+  --mode-colour: var(--mode-navigate);
+}
+
+.mode-badge[data-mode="pick"],
+.mode-carousel-card[data-mode="pick"] {
+  --mode-colour: var(--mode-pick);
+}
+
+.mode-badge[data-mode="slice"],
+.mode-carousel-card[data-mode="slice"] {
+  --mode-colour: var(--mode-slice);
+}
+
+.mode-name {
+  font-size: 3.5rem; /* readable from the back of a lecture hall */
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--mode-colour);
+}
+
+.mode-hint {
+  font-size: 0.9rem;
+  opacity: 0.75;
+}
+
+.hud .legend {
+  max-width: 15rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 55%);
+  font-size: 0.9rem;
+}
+
+/* The small cards beside the Selected Grains: each just right of where its Grain's centre is drawn. */
+.grain-labels {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grain-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.4rem;
+  background: rgb(0 0 0 / 65%);
+  font-size: 1rem;
+  white-space: nowrap;
+  transform: translate(1rem, -50%);
+}
+
+.grain-label[hidden] {
+  display: none;
+}
+
+.grain-swatch {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 0.2rem;
+}
+
+/* The title across the top, the values beside the IPF key, so the card stays short. */
+.grain-card {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 65%);
+  font-size: 1.1rem;
+}
+
+.grain-card:empty {
+  display: none;
+}
+
+.grain-card h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.grain-card dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15rem 0.8rem;
+  margin: 0;
+}
+
+.grain-card dt {
+  opacity: 0.75;
+}
+
+.grain-card dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.grain-card figure {
+  margin: 0;
+}
+
+/* The marker is placed in percent of the key image, so the frame is exactly the image's size. */
+.grain-card .ipf-frame {
+  position: relative;
+  width: 8rem;
+}
+
+.grain-card .ipf-frame img {
+  display: block;
+  width: 100%;
+}
+
+.grain-card .ipf-marker {
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.tutorial-open,
+.full-reset-button,
+.tutorial {
+  pointer-events: auto; /* its buttons take clicks; the rest of the HUD lets them through */
+}
+
+.tutorial-open,
+.full-reset-button {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tutorial {
+  max-width: min(26rem, 50vw - 13rem); /* clear of the Mode badge on narrow screens */
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 75%);
+  font-size: 1.1rem;
+}
+
+/* A phone or tablet shows no Mode badge, so the tutorial may take the screen's width. */
+[data-touch] .tutorial {
+  position: relative;
+  z-index: 1; /* over the legend in the opposite corner on a narrow screen */
+  max-width: min(26rem, 100vw - 1.5rem);
+  max-height: calc(100vh - var(--touch-bar-height) - 4rem);
+  overflow-y: auto;
+  background: rgb(0 0 0 / 90%);
+  font-size: 0.95rem;
+}
+
+.tutorial-open[hidden],
+.tutorial[hidden] {
+  display: none;
+}
+
+.tutorial h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.4rem;
+}
+
+.tutorial p {
+  margin: 0 0 0.5rem;
+}
+
+.tutorial dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.8rem;
+  margin: 0 0 0.75rem;
+}
+
+.tutorial dt {
+  font-weight: 700;
+}
+
+.tutorial dd {
+  margin: 0;
+}
+
+.tutorial a {
+  color: #4fc3f7;
+}
+
+.tutorial-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.tutorial-buttons button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 10%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tutorial-progress,
+.tutorial-keys {
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+.hand-overlay,
+.hand-skeletons,
+.ignored-hand-tags {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hand-skeletons {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hand-skeletons path {
+  vector-effect: non-scaling-stroke; /* stroke widths in pixels, not view-box units */
+}
+
+.hand-skeletons .bones {
+  stroke: rgb(255 255 255 / 70%);
+  stroke-width: 3px;
+}
+
+.hand-skeletons .joints {
+  stroke: #4fc3f7;
+  stroke-width: 8px;
+}
+
+.hand-skeletons .marker {
+  stroke: rgb(160 160 160 / 60%);
+  stroke-width: 18px;
+}
+
+.ignored-hand-tag {
+  position: absolute;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 50%);
+  color: #bbb;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  transform: translate(14px, -50%); /* just right of the grey marker */
+}
+
+.camera-status {
+  max-width: 28rem;
+  margin: 0;
+  text-align: center;
+}
+
+.camera-status:empty {
+  display: none;
+}
+
+.legend {
+  pointer-events: none;
+}
+
+.legend:empty {
+  display: none;
+}
+
+.legend h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.legend p,
+.legend ul {
+  margin: 0 0 0.5rem;
+}
+
+.legend ul {
+  padding: 0;
+  list-style: none;
+}
+
+.legend .swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+  border-radius: 2px;
+}
+
+.legend figure {
+  margin: 0 0 0.5rem;
+}
+
+.legend img {
+  display: block;
+  width: 8rem;
+}
+
+.legend .hint {
+  opacity: 0.7;
+}
+
+/* The Full reset's progress ring, in the centre of the view while both fists are held. */
+.full-reset-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+  background: conic-gradient(#fff var(--progress, 0%), rgb(255 255 255 / 20%) 0);
+  mask: radial-gradient(circle, transparent 58%, #000 60%);
+  transform: translate(-50%, -50%);
+}
+
+.full-reset-ring[hidden] {
+  display: none;
+}
+
+.rehearsal-status {
+  max-width: 28rem;
+  margin: 0;
+  color: #ffb347;
+}
+
+.rehearsal-status:empty {
+  display: none;
+}
+
+/*
+ * Pages. The Import page shows the carousel; the Visualize page the viewer, its Back button and
+ * the HUD pieces about the shown Microstructure. The hand overlay, camera message, tutorial and
+ * rehearsal line stay on both pages.
+ */
+[data-page="import"] :is(.mode-badge, .legend, .grain-card, .full-reset-button),
+.viewer[hidden],
+.carousel[hidden],
+.upload[hidden],
+.reconstruction-form[hidden],
+.page-back[hidden] {
+  display: none;
+}
+
+.page-back {
+  position: absolute;
+  top: 0.4rem;
+  left: 9rem; /* beside the title */
+  min-height: 2rem;
+  padding: 0.2rem 0.8rem;
+  font: inherit;
+}
+
+/*
+ * Carousel: every card sits at the centre and is moved sideways by its offset from the centred
+ * one; the centred card is sharp, its neighbours faded at the sides, the rest out of sight.
+ */
+.carousel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.carousel-card {
+  --abs-offset: max(var(--offset), -1 * var(--offset));
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+  width: min(22rem, 60vw);
+  aspect-ratio: 4 / 3;
+  border: 2px solid #3a3f4b;
+  border-radius: 0.75rem;
+  background: #232730;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  opacity: max(0, calc(1 - 0.6 * var(--abs-offset)));
+  filter: blur(calc(2px * var(--abs-offset)));
+  transform: translate(calc(-50% + var(--offset) * 75%), -50%) scale(calc(1 - 0.2 * var(--abs-offset)));
+  transition:
+    transform 0.25s ease,
+    opacity 0.25s ease,
+    filter 0.25s ease;
+}
+
+.carousel-card[data-out-of-sight] {
+  pointer-events: none;
+}
+
+.carousel-card[aria-current="true"] {
+  z-index: 1;
+  border-color: #4fc3f7;
+}
+
+.carousel-name {
+  font-size: 1.4rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.carousel-format {
+  color: #a8adb8;
+}
+
+/* An upload still being converted: what it is doing, or (red) why it failed. */
+.carousel-progress {
+  padding: 0 1rem;
+  color: #4fc3f7;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.carousel-card[data-failed] .carousel-progress {
+  color: #ff8a80;
+}
+
+/*
+ * A curated Microstructure's thumbnail (transparent, drawn as the viewer draws it) fills the card
+ * above its name, which is then smaller so the picture gets the room.
+ */
+.carousel-thumbnail {
+  /* No height of its own, so the card keeps its 4:3 and the picture takes what the text leaves. */
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.carousel-card:has(.carousel-thumbnail) {
+  container-type: inline-size;
+  gap: 0.2rem;
+  padding: 0.5rem 0.5rem 0.6rem;
+}
+
+/* On one line down to a landscape phone's card. */
+.carousel-card:has(.carousel-thumbnail) .carousel-name {
+  font-size: min(1.1rem, 7cqi);
+}
+
+.carousel-card:has(.carousel-thumbnail) .carousel-format {
+  font-size: 0.85rem;
+}
+
+/* A portrait phone's card is narrow but has height to spare: taller, so the picture is bigger. */
+@media (orientation: portrait) {
+  .carousel-card:has(.carousel-thumbnail) {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+/* The EBSD slice-stack form, over the carousel's centre. */
+.reconstruction-form {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(22rem, 90vw);
+  padding: 1rem;
+  border: 2px solid #4fc3f7;
+  border-radius: 0.75rem;
+  background: #232730;
+  transform: translate(-50%, -50%);
+}
+
+.reconstruction-form label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.reconstruction-form input {
+  width: 6rem;
+  font: inherit;
+}
+
+.reconstruction-form button {
+  min-height: 2.75rem; /* a 44 px tap target */
+  font: inherit;
+}
+
+/* The Import page's file chooser, below the carousel and above it in the stacking order. */
+.upload {
+  position: absolute;
+  bottom: 3rem;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 0.4rem 1rem;
+  border: 2px solid #3a3f4b;
+  border-radius: 0.5rem;
+  background: #232730;
+  cursor: pointer;
+}
+
+.upload:focus-within,
+.upload:hover {
+  border-color: #4fc3f7;
+}
+
+/*
+ * The Mode carousel, centred near the bottom of the view, in the Import page's carousel's visual
+ * language: every card sits at the centre and is moved sideways by its offset from the centred
+ * one; the centred card is sharp and filled with its Mode's colour, its neighbours faded at the
+ * sides.
+ */
+.mode-carousel {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.mode-carousel[hidden] {
+  display: none;
+}
+
+.mode-carousel-card {
+  --abs-offset: max(var(--offset), -1 * var(--offset));
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13rem;
+  aspect-ratio: 3 / 1;
+  border: 3px solid var(--mode-colour);
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 70%);
+  color: var(--mode-colour);
+  font-size: 1.8rem;
+  font-weight: 700;
+  opacity: max(0, calc(1 - 0.35 * var(--abs-offset)));
+  filter: blur(calc(0.5px * var(--abs-offset)));
+  transform: translate(calc(-50% + var(--offset) * 95%), -50%) scale(calc(1 - 0.2 * var(--abs-offset)));
+  transition:
+    transform 0.25s ease,
+    opacity 0.25s ease,
+    filter 0.25s ease;
+}
+
+.mode-carousel-card[aria-current="true"] {
+  z-index: 1;
+  background: var(--mode-colour);
+  color: #000;
+}
+
+/*
+ * Phones and tablets (the App marks the page data-touch): on-screen buttons in a bar along the
+ * bottom of the Visualize page, tap targets of at least 44 px, and a smaller HUD kept to the
+ * edges, clear of the Microstructure in the middle of the view. A PC never matches these rules.
+ */
+[data-touch] {
+  /* The bar's height: two rows of buttons on a narrow screen, one on a wider one. */
+  --touch-bar-height: 7.25rem;
+}
+
+@media (min-width: 520px) {
+  [data-touch] {
+    --touch-bar-height: 4rem;
+  }
+}
+
+.touch-buttons {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  pointer-events: none; /* fingers between the buttons reach the view */
+}
+
+.touch-buttons button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.2rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 65%);
+  color: inherit;
+  font: inherit;
+  pointer-events: auto;
+}
+
+/* The Import page keeps only Use hand tracking, so tracking can be turned on before a Microstructure opens. */
+.touch-buttons [hidden],
+[data-page="import"] .touch-buttons > :not(.hand-tracking-toggle) {
+  display: none;
+}
+
+/* The Mode switch: three segments, the Mode shown filled with its colour. */
+.mode-switch {
+  display: flex;
+}
+
+.mode-switch .mode-switch-option {
+  border-color: var(--mode-colour);
+  border-radius: 0;
+  color: var(--mode-colour);
+  font-weight: 700;
+}
+
+.mode-switch .mode-switch-option:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.mode-switch .mode-switch-option:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.mode-switch-option[data-mode="navigate"] {
+  --mode-colour: #4fc3f7;
+}
+
+.mode-switch-option[data-mode="pick"] {
+  --mode-colour: #ffb300;
+}
+
+.mode-switch-option[data-mode="slice"] {
+  --mode-colour: #e040fb;
+}
+
+.mode-switch .mode-switch-option[aria-pressed="true"] {
+  background: var(--mode-colour);
+  color: #000;
+}
+
+/* Use hand tracking: off by default on a touch screen, filled while the camera tracks hands. */
+.touch-buttons .hand-tracking-toggle {
+  font-size: 0.875rem;
+}
+
+.touch-buttons .hand-tracking-toggle[aria-pressed="true"] {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+}
+
+[data-touch] :is(.full-reset-button, .page-back, .upload) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Not on the Visualize page, where it is hidden (a plain display here would beat [hidden]). */
+[data-touch] .upload:not([hidden]) {
+  display: flex;
+  align-items: center;
+}
+
+/* The Import page of a phone or tablet: Use hand tracking at the bottom, the file chooser above it. */
+[data-touch][data-page="import"] .upload {
+  bottom: 4.25rem;
+  white-space: nowrap;
+}
+
+[data-touch][data-page="import"] .status {
+  bottom: 8.75rem;
+  max-width: calc(100% - 2rem);
+  font-size: 0.9rem;
+}
+
+/* A landscape phone has no room under the carousel: the status goes top right, beside the title. */
+@media (orientation: landscape) and (max-height: 500px) {
+  [data-touch][data-page="import"] .status {
+    top: 0.75rem;
+    right: 1rem;
+    bottom: auto;
+    left: auto;
+    max-width: 40%;
+  }
+
+  [data-touch] .carousel-card {
+    width: min(22rem, 60vw, 55vh);
+  }
+
+  [data-touch][data-page="import"] .upload {
+    bottom: 0.5rem;
+    left: 1rem;
+    transform: none;
+  }
+}
+
+/* The Mode switch shows the Mode, so the big badge would only cover the view. */
+[data-touch] .mode-badge {
+  display: none;
+}
+
+/* A phone in portrait: the top-right corner starts below the Back button, which reaches across. */
+@media (max-width: 519px) {
+  [data-touch] .hud-corner[data-corner="top-right"] {
+    top: 3.5rem;
+  }
+}
+
+[data-touch] .hud .legend {
+  max-width: 9rem;
+  padding: 0.5rem;
+  font-size: 0.75rem;
+}
+
+[data-touch] .legend img {
+  width: 4rem;
+}
+
+/* Its hint names a key, which a phone or tablet has not got. */
+[data-touch] .legend .hint {
+  display: none;
+}
+
+[data-touch] .grain-card {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+[data-touch] .grain-card h2 {
+  font-size: 0.95rem;
+}
+
+[data-touch] .grain-card .ipf-frame {
+  width: 4rem;
+}
+
+/* Above the bar of buttons. */
+[data-touch][data-page="visualize"] .status {
+  bottom: calc(var(--touch-bar-height) + 0.25rem);
+}
+
+[data-touch] .hud-corner[data-corner="bottom-right"] {
+  bottom: calc(var(--touch-bar-height) + 0.25rem);
+}

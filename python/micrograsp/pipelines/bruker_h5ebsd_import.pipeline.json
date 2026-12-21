@@ -1,0 +1,93 @@
+{
+ "0": {
+  "Filter_Name": "ImportH5EspritData",
+  "Filter_Human_Label": "Import Bruker Nano Esprit Data (.h5)",
+  "Filter_Enabled": true,
+  "InputFile": "",
+  "SelectedScanNames": [],
+  "ZSpacing": 1.0,
+  "Origin": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "ReadPatternData": 0,
+  "CombineEulerAngles": 1,
+  "DegreesToRadians": 1,
+  "DataContainerName": "EBSD",
+  "CellAttributeMatrixName": "CellData",
+  "CellEnsembleAttributeMatrixName": "CellEnsembleData"
+ },
+ "1": {
+  "Filter_Name": "AppendImageGeometryZSlice",
+  "Filter_Human_Label": "Append Z Slice (Image Geometry)",
+  "Filter_Enabled": true,
+  "InputAttributeMatrix": {
+   "Data Container Name": "",
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": ""
+  },
+  "DestinationAttributeMatrix": {
+   "Data Container Name": "EBSD",
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": ""
+  },
+  "CheckResolution": 1
+ },
+ "2": {
+  "Filter_Name": "RemoveArrays",
+  "Filter_Human_Label": "Delete Data",
+  "Filter_Enabled": true,
+  "DataArraysToRemove": {
+   "Data Containers": []
+  }
+ },
+ "3": {
+  "Filter_Name": "RenameAttributeArray",
+  "Filter_Human_Label": "Rename Attribute Array",
+  "Filter_Enabled": true,
+  "SelectedArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Phase",
+   "Data Container Name": "EBSD"
+  },
+  "NewArrayName": "Phases"
+ },
+ "4": {
+  "Filter_Name": "RotateSampleRefFrame",
+  "Filter_Human_Label": "Rotate Sample Reference Frame",
+  "Filter_Enabled": true,
+  "CellAttributeMatrixPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "",
+   "Data Container Name": "EBSD"
+  },
+  "RotationAngle": 180,
+  "RotationAxis": {
+   "x": 0,
+   "y": 1,
+   "z": 0
+  }
+ },
+ "5": {
+  "Filter_Name": "RotateEulerRefFrame",
+  "Filter_Human_Label": "Rotate Euler Reference Frame",
+  "Filter_Enabled": true,
+  "CellEulerAnglesArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "EulerAngles",
+   "Data Container Name": "EBSD"
+  },
+  "RotationAngle": 180,
+  "RotationAxis": {
+   "x": 0,
+   "y": 1,
+   "z": 0
+  }
+ },
+ "PipelineBuilder": {
+  "Name": "microGRASP Bruker h5ebsd scan import",
+  "Number_Filters": 6,
+  "Version": 6
+ }
+}

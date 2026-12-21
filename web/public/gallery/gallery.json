@@ -1,0 +1,35 @@
+{
+ "gallery_format_version": 1,
+ "bundles": [
+  {
+   "path": "01_neper_equiaxed.bundle",
+   "source_file": "neper_equiaxed_n120.tesr",
+   "thumbnail": "01_neper_equiaxed.webp"
+  },
+  {
+   "path": "02_neper_elongated.bundle",
+   "source_file": "neper_elongated_n120.tesr",
+   "thumbnail": "02_neper_elongated.webp"
+  },
+  {
+   "path": "03_dream3d_single_phase.bundle",
+   "source_file": "dream3d_single_phase.dream3d",
+   "thumbnail": "03_dream3d_single_phase.webp"
+  },
+  {
+   "path": "04_dream3d_dual_phase.bundle",
+   "source_file": "dream3d_dual_phase.dream3d",
+   "thumbnail": "04_dream3d_dual_phase.webp"
+  },
+  {
+   "path": "05_damask_voronoi_random.bundle",
+   "source_file": "damask_voronoi_random.vti",
+   "thumbnail": "05_damask_voronoi_random.webp"
+  },
+  {
+   "path": "06_damask_voronoi_rolling.bundle",
+   "source_file": "damask_voronoi_rolling.vti",
+   "thumbnail": "06_damask_voronoi_rolling.webp"
+  }
+ ]
+}

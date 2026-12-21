@@ -1,0 +1,36 @@
+{
+ "0": {
+  "Filter_Name": "EbsdToH5Ebsd",
+  "Filter_Human_Label": "Import Orientation File(s) to H5EBSD",
+  "Filter_Uuid": "{6e332fca-0475-5fec-821e-e01f668ec1d3}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "InputPath": "",
+  "FilePrefix": "slice_",
+  "FileSuffix": "",
+  "FileExtension": "ctf",
+  "PaddingDigits": 4,
+  "ZStartIndex": "0",
+  "ZEndIndex": "0",
+  "ZResolution": 1.0,
+  "RefFrameZDir": 1,
+  "OutputFile": "",
+  "SampleTransformation": {
+   "angle": 180,
+   "h": 0,
+   "k": 1,
+   "l": 0
+  },
+  "EulerTransformation": {
+   "angle": 0,
+   "h": 0,
+   "k": 0,
+   "l": 1
+  }
+ },
+ "PipelineBuilder": {
+  "Name": "microGRASP EBSD slice import",
+  "Number_Filters": 1,
+  "Version": 6
+ }
+}

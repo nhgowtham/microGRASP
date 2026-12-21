@@ -1,0 +1,239 @@
+{
+ "0": {
+  "Filter_Name": "ReadH5Ebsd",
+  "Filter_Human_Label": "Import H5EBSD File",
+  "Filter_Uuid": "{4ef7f56b-616e-5a80-9e68-1da8f35ad235}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "InputFile": "",
+  "ZStartIndex": 0,
+  "ZEndIndex": 0,
+  "UseTransformations": 1,
+  "AngleRepresentation": 1,
+  "RefFrameZDir": 1,
+  "DataContainerName": "EBSD",
+  "CellAttributeMatrixName": "CellData",
+  "CellEnsembleAttributeMatrixName": "CellEnsembleData",
+  "SelectedArrayNames": [
+   "Phases",
+   "EulerAngles",
+   "Error"
+  ]
+ },
+ "1": {
+  "Filter_Name": "MultiThresholdObjects",
+  "Filter_Human_Label": "Threshold Objects",
+  "Filter_Uuid": "{014b7300-cf36-5ede-a751-5faf9b119dae}",
+  "FilterVersion": "1.2.828",
+  "Filter_Enabled": true,
+  "DestinationArrayName": "Mask",
+  "SelectedThresholds": [
+   {
+    "Attribute Array Name": "Error",
+    "Attribute Matrix Name": "CellData",
+    "Comparison Operator": 2,
+    "Comparison Value": 0,
+    "Data Container Name": "EBSD"
+   }
+  ]
+ },
+ "2": {
+  "Filter_Name": "ConvertOrientations",
+  "Filter_Human_Label": "Convert Orientation Representation",
+  "Filter_Uuid": "{e5629880-98c4-5656-82b8-c9fe2b9744de}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "InputOrientationArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "EulerAngles",
+   "Data Container Name": "EBSD"
+  },
+  "InputType": 0,
+  "OutputOrientationArrayName": "Quats",
+  "OutputType": 2
+ },
+ "3": {
+  "Filter_Name": "AlignSectionsMisorientation",
+  "Filter_Human_Label": "Align Sections (Misorientation)",
+  "Filter_Uuid": "{4fb2b9de-3124-534b-b914-dbbbdbc14604}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "AlignmentShiftFileName": "",
+  "WriteAlignmentShifts": 0,
+  "UseGoodVoxels": 1,
+  "MisorientationTolerance": 5.0,
+  "CellPhasesArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Phases",
+   "Data Container Name": "EBSD"
+  },
+  "CrystalStructuresArrayPath": {
+   "Attribute Matrix Name": "CellEnsembleData",
+   "Data Array Name": "CrystalStructures",
+   "Data Container Name": "EBSD"
+  },
+  "GoodVoxelsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Mask",
+   "Data Container Name": "EBSD"
+  },
+  "QuatsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Quats",
+   "Data Container Name": "EBSD"
+  }
+ },
+ "4": {
+  "Filter_Name": "EBSDSegmentFeatures",
+  "Filter_Human_Label": "Segment Features (Misorientation)",
+  "Filter_Uuid": "{7861c691-b821-537b-bd25-dc195578e0ea}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "ActiveArrayName": "Active",
+  "CellFeatureAttributeMatrixName": "Grain Data",
+  "FeatureIdsArrayName": "FeatureIds",
+  "UseGoodVoxels": 1,
+  "MisorientationTolerance": 5.0,
+  "CellPhasesArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Phases",
+   "Data Container Name": "EBSD"
+  },
+  "CrystalStructuresArrayPath": {
+   "Attribute Matrix Name": "CellEnsembleData",
+   "Data Array Name": "CrystalStructures",
+   "Data Container Name": "EBSD"
+  },
+  "GoodVoxelsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Mask",
+   "Data Container Name": "EBSD"
+  },
+  "QuatsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Quats",
+   "Data Container Name": "EBSD"
+  }
+ },
+ "5": {
+  "Filter_Name": "FindFeaturePhases",
+  "Filter_Human_Label": "Find Feature Phases",
+  "Filter_Uuid": "{6334ce16-cea5-5643-83b5-9573805873fa}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "CellPhasesArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Phases",
+   "Data Container Name": "EBSD"
+  },
+  "FeatureIdsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "FeatureIds",
+   "Data Container Name": "EBSD"
+  },
+  "FeaturePhasesArrayPath": {
+   "Attribute Matrix Name": "Grain Data",
+   "Data Array Name": "Phases",
+   "Data Container Name": "EBSD"
+  }
+ },
+ "6": {
+  "Filter_Name": "FindSizes",
+  "Filter_Human_Label": "Find Feature Sizes",
+  "Filter_Uuid": "{656f144c-a120-5c3b-bee5-06deab438588}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "FeatureAttributeMatrixName": {
+   "Attribute Matrix Name": "Grain Data",
+   "Data Array Name": "",
+   "Data Container Name": "EBSD"
+  },
+  "FeatureIdsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "FeatureIds",
+   "Data Container Name": "EBSD"
+  },
+  "EquivalentDiametersArrayName": "EquivalentDiameters",
+  "NumElementsArrayName": "NumElements",
+  "SaveElementSizes": 0,
+  "VolumesArrayName": "Volumes"
+ },
+ "7": {
+  "Filter_Name": "MinSize",
+  "Filter_Human_Label": "Minimum Size",
+  "Filter_Uuid": "{53ac1638-8934-57b8-b8e5-4b91cdda23ec}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "ApplyToSinglePhase": 0,
+  "PhaseNumber": 0,
+  "IgnoredDataArrayPaths": [],
+  "MinAllowedFeatureSize": 16,
+  "FeatureIdsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "FeatureIds",
+   "Data Container Name": "EBSD"
+  },
+  "FeaturePhasesArrayPath": {
+   "Attribute Matrix Name": "Grain Data",
+   "Data Array Name": "Phases",
+   "Data Container Name": "EBSD"
+  },
+  "NumCellsArrayPath": {
+   "Attribute Matrix Name": "Grain Data",
+   "Data Array Name": "NumElements",
+   "Data Container Name": "EBSD"
+  }
+ },
+ "8": {
+  "Filter_Name": "FindAvgOrientations",
+  "Filter_Human_Label": "Find Feature Average Orientations",
+  "Filter_Uuid": "{bf7036d8-25bd-540e-b6de-3a5ab0e42c5f}",
+  "FilterVersion": "6.5.171",
+  "Filter_Enabled": true,
+  "AvgEulerAnglesArrayPath": {
+   "Attribute Matrix Name": "Grain Data",
+   "Data Array Name": "EulerAngles",
+   "Data Container Name": "EBSD"
+  },
+  "AvgQuatsArrayPath": {
+   "Attribute Matrix Name": "Grain Data",
+   "Data Array Name": "AvgQuats",
+   "Data Container Name": "EBSD"
+  },
+  "CellPhasesArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Phases",
+   "Data Container Name": "EBSD"
+  },
+  "CrystalStructuresArrayPath": {
+   "Attribute Matrix Name": "CellEnsembleData",
+   "Data Array Name": "CrystalStructures",
+   "Data Container Name": "EBSD"
+  },
+  "FeatureIdsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "FeatureIds",
+   "Data Container Name": "EBSD"
+  },
+  "QuatsArrayPath": {
+   "Attribute Matrix Name": "CellData",
+   "Data Array Name": "Quats",
+   "Data Container Name": "EBSD"
+  }
+ },
+ "9": {
+  "Filter_Name": "DataContainerWriter",
+  "Filter_Human_Label": "Write DREAM.3D Data File",
+  "Filter_Uuid": "{3fcd4c43-9d75-5b86-aad4-4441bc914f37}",
+  "FilterVersion": "1.2.828",
+  "Filter_Enabled": true,
+  "OutputFile": "",
+  "WriteTimeSeries": 0,
+  "WriteXdmfFile": 0
+ },
+ "PipelineBuilder": {
+  "Name": "microGRASP EBSD Reconstruction",
+  "Number_Filters": 10,
+  "Version": 6
+ }
+}

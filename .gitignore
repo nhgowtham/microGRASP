@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+/build/
+
+# Notes kept locally, not published: every Markdown file except READMEs.
+*.md
+!README.md
