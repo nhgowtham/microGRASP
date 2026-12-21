@@ -16,8 +16,10 @@ short=$(git -C "$root" rev-parse --short "$sha")
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-gh repo clone "$public" "$work/public" -- --depth 1 -q
+# Over HTTPS with gh's login, so it works whatever protocol gh is set to use.
+git -c credential.helper='!gh auth git-credential' clone -q --depth 1 "https://github.com/$public.git" "$work/public"
 cd "$work/public"
+git config credential.helper '!gh auth git-credential'
 
 branch="release/$short"
 git switch -q -c "$branch"

@@ -1,0 +1,309 @@
+/* The site around the viewer: the same dark ground and Mode colours as the app (web/src/style.css). */
+:root {
+  --ground: #16181d;
+  --panel: #1f2229;
+  --line: #3a3f4b;
+  --text: #e8e8e8;
+  --muted: #a9aeb8;
+  --navigate: #4fc3f7;
+  --pick: #ffb300;
+  --slice: #e040fb;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 17px/1.55 system-ui, sans-serif;
+}
+
+a {
+  color: var(--navigate);
+}
+
+a:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--pick);
+  outline-offset: 2px;
+}
+
+.top,
+.preview,
+main,
+footer {
+  width: min(1100px, 100% - 2.5rem);
+  margin-inline: auto;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+
+.brand {
+  color: var(--text);
+  font-size: 1.35rem;
+  text-decoration: none;
+}
+
+.brand b {
+  color: var(--navigate);
+}
+
+nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+nav a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--navigate);
+}
+
+.preview {
+  padding: 0.75rem 1rem;
+  border: 1px solid #8a6d1f;
+  border-radius: 8px;
+  background: #2a2412;
+  color: #f2e2b0;
+  font-size: 0.95rem;
+}
+
+.preview a {
+  color: var(--pick);
+}
+
+section {
+  padding-block: 3rem;
+}
+
+section + section {
+  border-top: 1px solid var(--line);
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(2rem, 4.5vw, 3.2rem);
+  line-height: 1.1;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.8rem;
+}
+
+h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.small {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: 2rem;
+}
+
+.hero-figure {
+  margin: 0;
+}
+
+.hero-figure img {
+  width: 100%;
+  height: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 1.5rem;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.65rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover {
+  border-color: var(--navigate);
+}
+
+.button.primary {
+  border-color: var(--navigate);
+  background: var(--navigate);
+  color: #0b1b24;
+}
+
+.button.primary:hover {
+  background: #81d4fa;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tiles a {
+  display: block;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.tiles a:hover {
+  border-color: var(--navigate);
+}
+
+.tiles img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-block: 1.5rem 1rem;
+}
+
+.mode {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--colour, var(--line));
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.mode h3 {
+  color: var(--colour, var(--text));
+}
+
+.navigate {
+  --colour: var(--navigate);
+}
+
+.pick {
+  --colour: var(--pick);
+}
+
+.slice {
+  --colour: var(--slice);
+}
+
+dl {
+  margin: 0;
+}
+
+dl > div + div {
+  margin-top: 0.7rem;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dt span {
+  display: inline-block;
+  min-width: 1.6em;
+}
+
+dd {
+  margin: 0 0 0 1.6em;
+  color: var(--muted);
+}
+
+.two-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem 2rem;
+}
+
+.two-columns > div + div {
+  margin-top: 0;
+}
+
+.install {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.install article {
+  display: flex;
+  flex-direction: column;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.install article > :last-child {
+  margin-top: auto;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background: #0e1014;
+  font-size: 0.85rem;
+}
+
+code {
+  font-family: ui-monospace, monospace;
+}
+
+footer {
+  padding-block: 2rem 3rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 800px) {
+  .hero,
+  .modes,
+  .install,
+  .two-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-figure {
+    order: -1;
+    max-width: 420px;
+  }
+}

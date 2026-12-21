@@ -1,0 +1,53 @@
+name: release
+
+# Builds the desktop app (Windows installer, Linux archive) and attaches both to a GitHub Release,
+# which the site's Download button links to (releases/latest). Publish a Release in the public
+# nhgowtham/microGRASP, e.g. `gh release create v0.1.0 -R nhgowtham/microGRASP --generate-notes`.
+# A manual run builds the same files as workflow artifacts, without a Release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.repository == 'nhgowtham/microGRASP'
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            files: build/desktop/microGRASP-*-windows-x64-setup.exe
+          - os: ubuntu-latest
+            files: build/desktop/microGRASP-*-linux-*.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - if: runner.os == 'Windows'
+        run: |
+          choco install innosetup --yes --no-progress
+          desktop/build-windows.ps1
+        shell: pwsh
+      - if: runner.os == 'Linux'
+        run: desktop/build-linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: microGRASP-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+      - if: github.event_name == 'release'
+        run: gh release upload "${{ github.event.release.tag_name }}" ${{ matrix.files }} --clobber
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
