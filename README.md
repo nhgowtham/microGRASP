@@ -8,7 +8,8 @@
 
 Hand-gesture viewer for 3D grain microstructures of metals.
 
-**Try it in your browser:** <https://nhgowtham.github.io/microGRASP/> (Chrome or Edge, with a
+**Website:** <https://nhgowtham.github.io/microGRASP/>. **Try it in your browser:**
+<https://nhgowtham.github.io/microGRASP/app/> (Chrome or Edge, with a
 webcam for hand tracking; mouse and keyboard work too). Hand tracking runs entirely in your
 browser: no video leaves your computer.
 
@@ -75,6 +76,9 @@ tracking needs no internet: `pnpm dev` and `pnpm build` fetch it once into `web/
 its hash (`pnpm fetch-model`).
 
 ## Desktop app (Linux and Windows)
+
+Download the Windows installer or the Linux archive from the
+[latest release](https://github.com/nhgowtham/microGRASP/releases/latest), or build it yourself as below.
 
 The desktop app shows the same web app in a window (pywebview with Qt WebEngine on Linux and
 WebView2 on Windows, so the webcam and WebGL2 work) and runs the local helper itself, so raw files

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>microGRASP: grab, turn and slice 3D grain microstructures with your hands</title>
+    <meta
+      name="description"
+      content="microGRASP is a hand-gesture viewer for 3D grain microstructures of metals. Open it in your browser, point a webcam at your hands, and orbit, pick and slice the Grains."
+    />
+    <meta property="og:title" content="microGRASP" />
+    <meta property="og:description" content="Grab, turn and slice 3D grain microstructures with your hands." />
+    <meta property="og:image" content="app/gallery/02_neper_elongated.webp" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- The site around the viewer. The viewer itself is the web app in web/, deployed under app/. -->
+    <header class="top">
+      <a class="brand" href="./">micro<b>GRASP</b></a>
+      <nav aria-label="Sections">
+        <a href="#gestures">Gestures</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/nhgowtham/microGRASP">GitHub</a>
+      </nav>
+    </header>
+
+    <p class="preview" role="note">
+      <strong>Early preview, under active development.</strong> Features, file formats and gestures may change
+      without notice, and you may run into bugs. Please tell us what works and what doesn't in an
+      <a href="https://github.com/nhgowtham/microGRASP/issues">issue</a>.
+    </p>
+
+    <main>
+      <section class="hero">
+        <div class="hero-text">
+          <h1>Grab, turn and slice 3D grain microstructures with your hands.</h1>
+          <p>
+            microGRASP shows a metal's Grains in 3D and follows your hands through a webcam. Orbit the
+            Microstructure with an open palm, pinch a Grain to pull it out, and move a Slice plane through it,
+            without touching the keyboard.
+          </p>
+          <p class="actions">
+            <a class="button primary" href="app/">Try it in your browser</a>
+            <a class="button" href="#install">Install the desktop app</a>
+          </p>
+          <p class="small">
+            Chrome or Edge with a webcam. Hand tracking runs entirely in your browser: no video leaves your
+            computer. Mouse and keyboard work too.
+          </p>
+        </div>
+        <figure class="hero-figure">
+          <img
+            src="app/gallery/02_neper_elongated.webp"
+            width="400"
+            height="300"
+            alt="An elongated-grain Microstructure, each Grain coloured by its crystal orientation"
+          />
+        </figure>
+      </section>
+
+      <section class="gallery" aria-labelledby="gallery-title">
+        <h2 id="gallery-title">Open a Microstructure from the Gallery</h2>
+        <p>Generated with Neper, DREAM.3D and DAMASK. Click one to open it in the viewer.</p>
+        <ul class="tiles">
+          <li>
+            <a href="app/?bundle=gallery/01_neper_equiaxed.bundle">
+              <img src="app/gallery/01_neper_equiaxed.webp" width="400" height="300" alt="" loading="lazy" />
+              <span>Neper, equiaxed</span>
+            </a>
+          </li>
+          <li>
+            <a href="app/?bundle=gallery/02_neper_elongated.bundle">
+              <img src="app/gallery/02_neper_elongated.webp" width="400" height="300" alt="" loading="lazy" />
+              <span>Neper, elongated</span>
+            </a>
+          </li>
+          <li>
+            <a href="app/?bundle=gallery/03_dream3d_single_phase.bundle">
+              <img src="app/gallery/03_dream3d_single_phase.webp" width="400" height="300" alt="" loading="lazy" />
+              <span>DREAM.3D, single phase</span>
+            </a>
+          </li>
+          <li>
+            <a href="app/?bundle=gallery/04_dream3d_dual_phase.bundle">
+              <img src="app/gallery/04_dream3d_dual_phase.webp" width="400" height="300" alt="" loading="lazy" />
+              <span>DREAM.3D, dual phase</span>
+            </a>
+          </li>
+          <li>
+            <a href="app/?bundle=gallery/05_damask_voronoi_random.bundle">
+              <img src="app/gallery/05_damask_voronoi_random.webp" width="400" height="300" alt="" loading="lazy" />
+              <span>DAMASK, random texture</span>
+            </a>
+          </li>
+          <li>
+            <a href="app/?bundle=gallery/06_damask_voronoi_rolling.bundle">
+              <img src="app/gallery/06_damask_voronoi_rolling.webp" width="400" height="300" alt="" loading="lazy" />
+              <span>DAMASK, rolling texture</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section id="gestures" aria-labelledby="gestures-title">
+        <h2 id="gestures-title">Gestures</h2>
+        <p>
+          One hand or two, within about 2 m of the camera. A Pose counts once held for a moment. Hold a
+          <b>V-sign</b> to open the Mode carousel, slide your hand sideways to Navigate, Pick or Slice, and drop
+          the V to choose.
+        </p>
+
+        <div class="modes">
+          <article class="mode navigate">
+            <h3>Navigate</h3>
+            <dl>
+              <div><dt><span aria-hidden="true">✋</span> Open palm, moved</dt><dd>Orbit the camera</dd></div>
+              <div><dt><span aria-hidden="true">🔄</span> Open palm, turned at the wrist</dt><dd>Spin the view</dd></div>
+              <div><dt><span aria-hidden="true">🙌</span> Two palms, apart / together</dt><dd>Zoom in / out</dd></div>
+            </dl>
+          </article>
+          <article class="mode pick">
+            <h3>Pick</h3>
+            <dl>
+              <div><dt><span aria-hidden="true">👉</span> Point</dt><dd>Highlight the Grain under your fingertip</dd></div>
+              <div><dt><span aria-hidden="true">🤏</span> Pinch</dt><dd>Select it and show its info card</dd></div>
+              <div><dt><span aria-hidden="true">🤏</span> Pinch and drag</dt><dd>Pull the Grain out; it stays where you let go</dd></div>
+              <div><dt><span aria-hidden="true">✋🤏</span> Still palm + pinch with the other hand</dt><dd>Pull out several Grains</dd></div>
+              <div><dt><span aria-hidden="true">🙌</span> Two palms, apart / together</dt><dd>Explode the Grains / put them back</dd></div>
+            </dl>
+          </article>
+          <article class="mode slice">
+            <h3>Slice</h3>
+            <dl>
+              <div><dt><span aria-hidden="true">✋</span> Open palm, raised / lowered</dt><dd>Move the Slice plane</dd></div>
+              <div><dt><span aria-hidden="true">✋</span> Open palm, tilted</dt><dd>Turn the plane: Z → X → Y</dd></div>
+            </dl>
+          </article>
+        </div>
+
+        <article class="mode every">
+          <h3>In every Mode</h3>
+          <dl class="two-columns">
+            <div><dt><span aria-hidden="true">✊</span> Fist, held</dt><dd>Freeze the view</dd></div>
+            <div><dt><span aria-hidden="true">✊✊</span> Fist, made twice quickly</dt><dd>Reset the camera</dd></div>
+            <div><dt><span aria-hidden="true">👌</span> Snap index onto thumb beside a still palm</dt><dd>Save a high-resolution snapshot</dd></div>
+            <div><dt><span aria-hidden="true">👈</span> Thumb swipe left</dt><dd>Back to the Gallery</dd></div>
+          </dl>
+        </article>
+
+        <p>
+          The full list, with mouse and keys, is on the
+          <a href="app/gesture-card.html">printable gesture card</a>.
+        </p>
+      </section>
+
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install</h2>
+        <div class="install">
+          <article>
+            <h3>In your browser</h3>
+            <p>Nothing to install. Open the viewer in Chrome or Edge and allow the webcam.</p>
+            <p><a class="button primary" href="app/">Open microGRASP</a></p>
+          </article>
+          <article>
+            <h3>Desktop app</h3>
+            <p>
+              The same viewer in its own window, which also converts your raw files (such as .dream3d) when you
+              drop them in. Windows 10/11 installer (no admin needed) or a Linux archive.
+            </p>
+            <p>
+              <a class="button" href="https://github.com/nhgowtham/microGRASP/releases/latest">Download</a>
+            </p>
+          </article>
+          <article>
+            <h3>From source</h3>
+            <p>Python package and command line (<code>micrograsp convert</code>, <code>info</code>, <code>serve</code>), with uv.</p>
+            <pre><code>git clone https://github.com/nhgowtham/microGRASP
+cd microGRASP
+uv sync
+uv run micrograsp --version</code></pre>
+            <p><a href="https://github.com/nhgowtham/microGRASP#readme">Read the README</a></p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        microGRASP is made by Gowtham at TU Delft and is open source under the
+        <a href="https://github.com/nhgowtham/microGRASP/blob/main/LICENSE">MIT License</a>.
+        <a href="https://github.com/nhgowtham/microGRASP">Source on GitHub</a>.
+      </p>
+    </footer>
+  </body>
+</html>
