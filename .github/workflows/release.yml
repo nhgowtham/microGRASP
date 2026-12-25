@@ -41,8 +41,10 @@ jobs:
         shell: pwsh
       - if: runner.os == 'Linux'
         run: desktop/build-linux.sh
-      - uses: actions/upload-artifact@v7
+      - if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 3
           name: microGRASP-${{ runner.os }}
           path: ${{ matrix.files }}
           if-no-files-found: error

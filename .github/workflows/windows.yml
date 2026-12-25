@@ -1,5 +1,8 @@
 name: Windows
 
+# Tests run on every push. The installer is built only by a manual run in the private
+# microGRASP-dev (`gh workflow run windows.yml`), which replaces the one in the `dev-latest`
+# pre-release; release assets do not use up the Actions artifact storage.
 on:
   push:
   pull_request:
@@ -19,7 +22,11 @@ jobs:
       - run: uv run micrograsp --version
 
   installer:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'nhgowtham/microGRASP-dev'
     runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency: dev-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
@@ -34,8 +41,14 @@ jobs:
       - run: choco install innosetup --yes --no-progress
       - run: desktop/build-windows.ps1
         shell: pwsh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: microGRASP-windows-installer
-          path: build/desktop/microGRASP-*-windows-x64-setup.exe
-          if-no-files-found: error
+      # A fixed file name, so each build replaces the last one and the link never changes.
+      - run: |
+          installer=microGRASP-dev-windows-x64-setup.exe
+          mv build/desktop/microGRASP-*-windows-x64-setup.exe "$installer"
+          gh release view dev-latest > /dev/null ||
+            gh release create dev-latest --prerelease --target "$GITHUB_SHA" --title "Latest dev build" --notes ""
+          gh release upload dev-latest "$installer" --clobber
+          gh release edit dev-latest --notes "Windows installer built from $GITHUB_SHA."
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
